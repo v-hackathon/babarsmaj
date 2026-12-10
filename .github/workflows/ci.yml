@@ -25,6 +25,10 @@ jobs:
         run: pnpm exec prisma validate --schema=prisma/schema.prisma
       - name: Generate Prisma client
         run: pnpm db:generate
+      - name: Build shared workspace packages
+        run: |
+          pnpm --filter @babar/shared-types build
+          pnpm --filter @babar/validation build
       - name: Run TypeScript typecheck
         run: pnpm typecheck
       - name: Run ESLint (if configured) and package lint
@@ -35,8 +39,8 @@ jobs:
           else
             echo "No root ESLint config file present; verified tsc --noEmit via workspace lint scripts."
           fi
-      - name: Build complete monorepo
-        run: pnpm build
+      - name: Build API and Web applications
+        run: pnpm --filter @babar/api build && pnpm --filter @babar/web build
       - name: Run mocked frontend and backend unit tests
         run: pnpm test
 
