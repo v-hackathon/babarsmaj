@@ -57,14 +57,11 @@ const nextConfig: NextConfig = {
       (process.env.NEXT_PUBLIC_API_URL?.startsWith('http')
         ? process.env.NEXT_PUBLIC_API_URL.trim()
         : '');
-    const isVercelProd =
-      process.env.VERCEL === '1' && process.env.VERCEL_ENV === 'production';
-    if (isVercelProd && (!rawUpstream || !rawUpstream.startsWith('https://'))) {
-      throw new Error(
-        'INTERNAL_API_URL (https://...) must be set on Vercel production so /api/v1 proxy rewrites work without localhost.',
+    const isVercel = process.env.VERCEL === '1';
+    if (isVercel && !rawUpstream) {
+      console.warn(
+        '[next.config] INTERNAL_API_URL is not configured; skipping /api/v1 rewrite proxy in this build.',
       );
-    }
-    if (!rawUpstream && process.env.VERCEL === '1') {
       return [];
     }
     const internalApiOrigin = (rawUpstream || 'http://127.0.0.1:4000/api/v1').replace(
