@@ -1,29 +1,35 @@
 import type { Metadata, Viewport } from 'next';
 import { cookies } from 'next/headers';
-import { Noto_Sans, Noto_Sans_Devanagari, Noto_Sans_Gujarati } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
 import { AppProviders } from '@/components/providers';
 import { normalizeLocale } from '@/lib/i18n';
 
-const notoSans = Noto_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
+const notoSans = localFont({
+  src: '../../public/fonts/noto-sans-latin.woff2',
+  weight: '400 800',
+  style: 'normal',
   variable: '--font-noto-sans',
   display: 'swap',
+  fallback: ['Segoe UI', 'system-ui', '-apple-system', 'sans-serif'],
 });
 
-const notoGujarati = Noto_Sans_Gujarati({
-  subsets: ['gujarati'],
-  weight: ['400', '500', '600', '700'],
+const notoGujarati = localFont({
+  src: '../../public/fonts/noto-sans-gujarati.woff2',
+  weight: '400 700',
+  style: 'normal',
   variable: '--font-noto-gujarati',
   display: 'swap',
+  fallback: ['sans-serif'],
 });
 
-const notoDevanagari = Noto_Sans_Devanagari({
-  subsets: ['devanagari'],
-  weight: ['400', '500', '600', '700'],
+const notoDevanagari = localFont({
+  src: '../../public/fonts/noto-sans-devanagari.woff2',
+  weight: '400 700',
+  style: 'normal',
   variable: '--font-noto-devanagari',
   display: 'swap',
+  fallback: ['sans-serif'],
 });
 
 export const viewport: Viewport = {
