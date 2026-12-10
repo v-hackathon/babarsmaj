@@ -20,6 +20,8 @@ jobs:
       - name: Install dependencies (frozen lockfile)
         run: pnpm install --frozen-lockfile
       - name: Validate Prisma schema
+        env:
+          DATABASE_URL: postgresql://babar_ci:babar_ci_password@127.0.0.1:5432/babar_ci_test?schema=public
         run: pnpm exec prisma validate --schema=prisma/schema.prisma
       - name: Generate Prisma client
         run: pnpm db:generate
