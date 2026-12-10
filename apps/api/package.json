@@ -6,6 +6,7 @@
     "build": "nest build",
     "dev": "nest start --watch",
     "start": "node dist/src/main.js",
+    "start:prod": "node dist/src/main.js",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
     "test": "jest --runInBand --testPathIgnorePatterns=\\.e2e-spec\\.ts$",

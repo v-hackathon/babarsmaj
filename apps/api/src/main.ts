@@ -57,8 +57,9 @@ async function bootstrap() {
   app.enableShutdownHooks();
 
   const port = Number(process.env.PORT || 4000);
-  await app.listen(port);
-  logger.log(`Babar Community API listening on http://localhost:${port}/api/v1`);
+  const host = process.env.HOST || '0.0.0.0';
+  await app.listen(port, host);
+  logger.log(`Babar Community API listening on http://${host}:${port}/api/v1`);
   if (enableSwagger) {
     logger.log(`Swagger Docs available at http://localhost:${port}/api/docs`);
   }
