@@ -91,6 +91,11 @@ jobs:
         run: pnpm exec prisma migrate deploy --schema=prisma/schema.prisma
       - name: Seed synthetic test fixtures into disposable CI database
         run: pnpm db:seed
+      - name: Install Playwright Chromium & resolve executable path
+        run: |
+          pnpm --filter @babar/api exec playwright-core install chromium --with-deps
+          CHROMIUM_PATH=$(pnpm --filter @babar/api exec node -e "const fs=require('fs'),{chromium}=require('playwright-core');const p=chromium.executablePath();if(!p||!fs.existsSync(p)){console.error('Chromium binary missing at:',p);process.exit(1)}console.log(p)")
+          echo "CHROMIUM_EXECUTABLE_PATH=${CHROMIUM_PATH}" >> "$GITHUB_ENV"
       - name: Run integration E2E test suite
         run: pnpm --filter @babar/api test:e2e
 
