@@ -1,0 +1,33 @@
+{
+  "name": "babar-community",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Babar Community — Centralized Community Management, Matrimonial, Student Development, Social Welfare & Administration Platform",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @babar/api --filter @babar/web dev",
+    "dev:api": "pnpm --filter @babar/api dev",
+    "dev:web": "pnpm --filter @babar/web dev",
+    "build": "pnpm --filter @babar/shared-types build && pnpm --filter @babar/validation build && pnpm --filter @babar/api build && pnpm --filter @babar/web build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "test": "pnpm --filter @babar/shared-types test && pnpm --filter @babar/validation test && pnpm --filter @babar/api test && pnpm --filter @babar/web test",
+    "db:generate": "prisma generate --schema=prisma/schema.prisma",
+    "db:migrate": "prisma migrate dev --schema=prisma/schema.prisma",
+    "db:migrate:deploy": "prisma migrate deploy --schema=prisma/schema.prisma",
+    "db:seed": "tsx prisma/seed/index.ts",
+    "db:studio": "prisma studio --schema=prisma/schema.prisma"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "prisma": "^6.4.1",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.4.1"
+  },
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=9.0.0"
+  }
+}

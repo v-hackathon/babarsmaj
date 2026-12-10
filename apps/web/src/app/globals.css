@@ -1,0 +1,188 @@
+@import "tailwindcss";
+
+:root {
+  --bc-navy: #101e38;
+  --bc-navy-secondary: #172744;
+  --bc-gold: #d6ad4b;
+  --bc-bg: #f7f6f1;
+  --bc-white: #ffffff;
+  --bc-green: #23785b;
+  --bc-text: #17243a;
+  --bc-muted: #475569;
+  --bc-border: #e5dfd0;
+}
+
+html,
+body {
+  background-color: var(--bc-bg);
+  color: var(--bc-text);
+  font-family: var(--font-noto-sans), 'Segoe UI', system-ui, -apple-system, sans-serif;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-gu {
+  font-family: var(--font-noto-gujarati), var(--font-noto-sans), sans-serif;
+}
+
+.font-hi {
+  font-family: var(--font-noto-devanagari), var(--font-noto-sans), sans-serif;
+}
+
+/* Safe area support for fixed mobile bottom navigation */
+.pb-safe-bottom {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.mobile-page-pad {
+  padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 768px) {
+  .mobile-page-pad {
+    padding-bottom: 0;
+  }
+}
+
+.bc-sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(214, 168, 75, 0.35) transparent;
+}
+.bc-sidebar-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+.bc-sidebar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.bc-sidebar-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(214, 168, 75, 0.35);
+  border-radius: 9999px;
+}
+
+/* Focus rings for keyboard & senior-citizen accessibility */
+*:focus-visible {
+  outline: 2px solid var(--bc-gold);
+  outline-offset: 2px;
+}
+
+@keyframes sheetSlideUp {
+  from {
+    transform: translateY(100%);
+    opacity: 0.7;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-sheet-up {
+  animation: sheetSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Centralized Loading & Skeleton Shimmer System */
+@keyframes bcShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes bcIndeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  50% {
+    transform: translateX(35%);
+  }
+  100% {
+    transform: translateX(110%);
+  }
+}
+
+.bc-shimmer {
+  background: linear-gradient(
+    90deg,
+    #ebe5d8 0%,
+    #ebe5d8 35%,
+    #f6f2e9 50%,
+    #ebe5d8 65%,
+    #ebe5d8 100%
+  );
+  background-size: 200% 100%;
+  animation: bcShimmer 1.6s ease-in-out infinite;
+}
+
+.bc-indeterminate-bar {
+  animation: bcIndeterminate 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Multilingual First-Visit Welcome Typography Motion */
+@keyframes bcWelcomeStepIn {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.965);
+    filter: blur(8px);
+  }
+  22% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+  84% {
+    opacity: 1;
+    transform: translateY(0) scale(1.015);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px) scale(1.03);
+    filter: blur(4px);
+  }
+}
+
+@keyframes bcWelcomeFinaleIn {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+    filter: blur(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+.bc-welcome-step {
+  animation: bcWelcomeStepIn var(--step-duration, 700ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.bc-welcome-finale {
+  animation: bcWelcomeFinaleIn 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bc-shimmer {
+    animation: none;
+    background: #ebe5d8;
+  }
+  .bc-indeterminate-bar {
+    animation: none;
+    transform: translateX(0);
+    width: 100% !important;
+    opacity: 0.75;
+  }
+  .animate-sheet-up {
+    animation: none;
+  }
+  .bc-welcome-step,
+  .bc-welcome-finale {
+    animation: none;
+    filter: none;
+    transform: none;
+    opacity: 1;
+  }
+}

@@ -1,0 +1,46 @@
+# ==============================================================================
+# Disposable Local / CI Staging Test Stack (PostgreSQL + MinIO S3 Storage)
+# NEVER point integration tests at production databases.
+# Usage:
+#   docker compose -f docker-compose.test.yml up -d
+#   pnpm exec prisma migrate deploy --schema=prisma/schema.prisma
+#   ALLOW_DEMO_SEED=true pnpm db:seed
+#   pnpm --filter @babar/api test:e2e
+#   docker compose -f docker-compose.test.yml down -v
+# ==============================================================================
+
+services:
+  postgres-test:
+    image: postgres:16-alpine
+    container_name: babar_postgres_staging_test
+    environment:
+      POSTGRES_USER: babar_test
+      POSTGRES_PASSWORD: babar_test_password
+      POSTGRES_DB: babar_staging_test
+    ports:
+      - "5433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U babar_test -d babar_staging_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio-test:
+    image: minio/minio:latest
+    container_name: babar_minio_staging_test
+    command: server /data --console-address ":9011"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin_test_password
+    ports:
+      - "9010:9000"
+      - "9011:9011"
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5

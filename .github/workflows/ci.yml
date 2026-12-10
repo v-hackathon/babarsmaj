@@ -1,0 +1,109 @@
+name: CI Build, Security & Integration Verification
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  build-and-unit-tests:
+    name: Typecheck, Lint, Build & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+      - name: Validate Prisma schema
+        run: pnpm exec prisma validate --schema=prisma/schema.prisma
+      - name: Generate Prisma client
+        run: pnpm db:generate
+      - name: Run TypeScript typecheck
+        run: pnpm typecheck
+      - name: Run ESLint (if configured) and package lint
+        run: |
+          pnpm lint
+          if [ -f "eslint.config.mjs" ] || [ -f "eslint.config.js" ] || [ -f ".eslintrc.json" ]; then
+            pnpm exec eslint .
+          else
+            echo "No root ESLint config file present; verified tsc --noEmit via workspace lint scripts."
+          fi
+      - name: Build complete monorepo
+        run: pnpm build
+      - name: Run mocked frontend and backend unit tests
+        run: pnpm test
+
+  disposable-staging-e2e:
+    name: Integration & Security E2E (Disposable Postgres Container)
+    runs-on: ubuntu-latest
+    needs: build-and-unit-tests
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: babar_ci
+          POSTGRES_PASSWORD: babar_ci_password
+          POSTGRES_DB: babar_ci_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://babar_ci:babar_ci_password@127.0.0.1:5432/babar_ci_test?schema=public
+      JWT_ACCESS_SECRET: ci-disposable-jwt-access-secret-minimum-32-chars
+      JWT_REFRESH_SECRET: ci-disposable-jwt-refresh-secret-minimum-32-chars
+      SIGNED_URL_SECRET: ci-disposable-signed-url-secret-32-chars
+      CSRF_SECRET: ci-disposable-csrf-secret-32-chars
+      COOKIE_SECRET: ci-disposable-cookie-secret-32-chars
+      APP_URL: http://localhost:3000
+      API_URL: http://localhost:4000
+      CORS_ORIGINS: http://localhost:3000
+      SEED_DEMO_PASSWORD: CiDemoPassword@2026
+      ALLOW_DEMO_SEED: "true"
+      SMTP_HOST: ""
+      STORAGE_DRIVER: local
+      LOCAL_STORAGE_PATH: ./storage/private
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+      - name: Deploy migrations to disposable CI database
+        run: pnpm exec prisma migrate deploy --schema=prisma/schema.prisma
+      - name: Seed synthetic test fixtures into disposable CI database
+        run: pnpm db:seed
+      - name: Run integration E2E test suite
+        run: pnpm --filter @babar/api test:e2e
+
+  api-docker-build:
+    name: Verify Production API Docker Build
+    runs-on: ubuntu-latest
+    needs: build-and-unit-tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          push: false
+          tags: babar-community-api:ci-verify
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

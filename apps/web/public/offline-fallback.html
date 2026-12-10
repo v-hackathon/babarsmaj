@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#111D35" />
+  <title>Offline — Babar Community Official Digital Platform</title>
+  <style>
+    :root {
+      --maroon: #111D35;
+      --burgundy: #18294A;
+      --cream: #F7F6F2;
+      --cream-deep: #EFEAE0;
+      --gold: #D6AA48;
+      --white: #FFFFFF;
+      --text: #111D35;
+      --muted: #475569;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      font-family: 'Noto Sans', 'Noto Sans Gujarati', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top right, #F3E8D6 0%, #FBF6EE 55%, #FFFFFF 100%);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background: linear-gradient(135deg, var(--maroon), var(--burgundy));
+      color: var(--white);
+      border-bottom: 3px solid var(--gold);
+      padding: 14px 20px;
+    }
+    .brand-bar {
+      max-width: 1040px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand-left { display: flex; align-items: center; gap: 12px; }
+    .brand-logo-wrap {
+      background: #FFFFFF;
+      border: 2px solid var(--gold);
+      border-radius: 10px;
+      padding: 4px 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .brand-logo {
+      height: 36px;
+      width: auto;
+      display: block;
+      object-fit: contain;
+    }
+    .brand-title { font-size: 16px; font-weight: 700; letter-spacing: 0.2px; }
+    .brand-sub { font-size: 11px; color: #F3E8D6; }
+    .lang-group { display: flex; gap: 6px; }
+    .lang-btn {
+      background: rgba(255,255,255,0.14); color: var(--white);
+      border: 1px solid rgba(255,255,255,0.28); border-radius: 8px;
+      padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .lang-btn.active { background: var(--gold); color: var(--maroon); border-color: var(--gold); }
+    main {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 16px;
+    }
+    .card {
+      width: 100%;
+      max-width: 600px;
+      background: var(--white);
+      border: 1px solid #E8D9C5;
+      border-top: 5px solid var(--maroon);
+      border-radius: 24px;
+      padding: 36px 28px;
+      text-align: center;
+      box-shadow: 0 24px 50px -24px rgba(91, 16, 34, 0.28);
+    }
+    .wifi-wrap {
+      width: 88px; height: 88px; margin: 0 auto 18px;
+      border-radius: 999px;
+      background: linear-gradient(145deg, var(--cream), var(--cream-deep));
+      border: 2px solid #E4C9A8;
+      display: grid; place-items: center;
+      animation: pulseRing 2.6s ease-in-out infinite;
+    }
+    @keyframes pulseRing {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(123, 27, 50, 0.18); }
+      50% { transform: scale(1.03); box-shadow: 0 0 0 12px rgba(123, 27, 50, 0); }
+    }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      background: #FDECEF; color: var(--maroon); border: 1px solid #F5C2CB;
+      margin-bottom: 14px;
+    }
+    .status-pill.restored { background: #E7F6EF; color: #166534; border-color: #BBF7D0; }
+    .dot { width: 8px; height: 8px; border-radius: 999px; background: currentColor; }
+    h1 { font-size: 24px; color: var(--maroon); line-height: 1.25; margin-bottom: 8px; }
+    .tagline { font-size: 15px; font-weight: 700; color: var(--burgundy); margin-bottom: 12px; }
+    .desc { font-size: 14px; color: var(--muted); line-height: 1.65; max-width: 480px; margin: 0 auto 22px; }
+    .meta {
+      background: var(--cream); border: 1px solid #EADBC8; border-radius: 14px;
+      padding: 12px 16px; font-size: 12px; color: var(--muted); margin-bottom: 22px;
+    }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      min-height: 44px; padding: 10px 20px; border-radius: 12px; font-size: 14px; font-weight: 700;
+      cursor: pointer; border: none; text-decoration: none; transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: linear-gradient(135deg, var(--maroon), var(--burgundy)); color: var(--white); }
+    .btn-secondary { background: var(--cream); color: var(--maroon); border: 1px solid #DFC9AE; }
+    footer {
+      text-align: center; padding: 14px; font-size: 12px; color: var(--muted);
+      border-top: 1px solid #EADBC8; background: var(--cream);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand-bar">
+      <div class="brand-left">
+        <div class="brand-logo-wrap">
+          <img src="/images/babar-community-logo.jpg" alt="Babar Community Platform" class="brand-logo" width="54" height="36" />
+        </div>
+        <div>
+          <div class="brand-title" id="hdr-title">Babar Samaj Official Digital Platform</div>
+          <div class="brand-sub" id="hdr-sub">Your Community Is Always With You</div>
+        </div>
+      </div>
+      <div class="lang-group">
+        <button class="lang-btn" data-lang="gu" onclick="setLang('gu')">ગુજરાતી</button>
+        <button class="lang-btn" data-lang="hi" onclick="setLang('hi')">हिन्दी</button>
+        <button class="lang-btn active" data-lang="en" onclick="setLang('en')">English</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="card" aria-live="polite">
+      <div class="wifi-wrap" aria-hidden="true">
+        <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#111D35" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 2l20 20"/>
+          <path d="M8.5 16.5a5 5 0 0 1 7 0"/>
+          <path d="M5 12.86a10 10 0 0 1 5.17-2.69"/>
+          <path d="M19 12.86a10 10 0 0 0-2.17-1.66"/>
+          <path d="M2 8.82a15 15 0 0 1 4.17-2.65"/>
+          <path d="M22 8.82a15 15 0 0 0-9.82-3.79"/>
+          <circle cx="12" cy="20" r="1" fill="#D6AA48"/>
+        </svg>
+      </div>
+
+      <div class="status-pill" id="status-pill">
+        <span class="dot"></span>
+        <span id="status-text">Offline — Auto-reconnecting</span>
+      </div>
+
+      <h1 id="main-title">Babar Samaj Official Digital Platform</h1>
+      <div class="tagline" id="tagline">Your Community Is Always With You</div>
+      <p class="desc" id="desc">
+        You're currently offline. Please check your internet connection. Your community platform will reconnect automatically when you're back online.
+      </p>
+
+      <div class="meta">
+        <span id="last-online-label">Last connected:</span>
+        <strong id="last-online-val">Checking local session...</strong>
+      </div>
+
+      <div class="actions">
+        <button class="btn btn-primary" id="retry-btn" onclick="checkNow()">Retry Connection</button>
+        <a class="btn btn-secondary" href="/?cached=1" id="cached-btn">Open Cached Homepage</a>
+      </div>
+    </section>
+  </main>
+
+  <footer id="footer-copy">Babar Samaj Official Digital Platform • Always Connected to Our Heritage</footer>
+
+  <script>
+    const COPY = {
+      en: {
+        title: 'Babar Samaj Official Digital Platform',
+        tagline: 'Your Community Is Always With You',
+        desc: "You're currently offline. Please check your internet connection. Your community platform will reconnect automatically when you're back online.",
+        statusOffline: 'Offline — Auto-reconnecting',
+        statusChecking: 'Checking server connectivity...',
+        statusRestored: 'Connection Restored',
+        retry: 'Retry Connection',
+        cachedHome: 'Open Cached Homepage',
+        lastLabel: 'Last connected:',
+        unknown: 'Recently offline'
+      },
+      gu: {
+        title: 'બાબર સમાજ સત્તાવાર ડિજિટલ પ્લેટફોર્મ',
+        tagline: 'તમારો સમાજ હંમેશા તમારી સાથે છે',
+        desc: 'તમે હાલમાં ઓફલાઇન છો. કૃપા કરીને તમારું ઇન્ટરનેટ કનેક્શન તપાસો. તમે ફરીથી ઓનલાઇન થશો ત્યારે તમારું સમાજ પ્લેટફોર્મ આપમેળે ફરીથી કનેક્ટ થશે.',
+        statusOffline: 'ઓફલાઇન — આપમેળે જોડાણ તપાસી રહ્યું છે',
+        statusChecking: 'સર્વર કનેક્શન તપાસી રહ્યું છે...',
+        statusRestored: 'કનેક્શન પુનઃસ્થાપિત થયું',
+        retry: 'ફરી પ્રયાસ કરો',
+        cachedHome: 'સંગ્રહિત હોમપેજ ખોલો',
+        lastLabel: 'છેલ્લું સફળ કનેક્શન:',
+        unknown: 'તાજેતરમાં ઓફલાઇન'
+      },
+      hi: {
+        title: 'बाबर समाज आधिकारिक डिजिटल प्लेटफॉर्म',
+        tagline: 'आपका समाज हमेशा आपके साथ है',
+        desc: 'आप इस समय ऑफ़लाइन हैं। कृपया अपना इंटरनेट कनेक्शन जांचें। ऑनलाइन आने पर आपका समाज प्लेटफॉर्म अपने आप पुनः जुड़ जाएगा।',
+        statusOffline: 'ऑफ़लाइन — स्वतः पुनः कनेक्ट हो रहा है',
+        statusChecking: 'सर्वर कनेक्शन जांचा जा रहा है...',
+        statusRestored: 'कनेक्शन बहाल हो गया',
+        retry: 'कनेक्शन पुनः प्रयास करें',
+        cachedHome: 'सहेजा गया होमपेज खोलें',
+        lastLabel: 'अंतिम सफल कनेक्शन:',
+        unknown: 'हाल ही में ऑफ़लाइन'
+      }
+    };
+
+    let currentLang = localStorage.getItem('bc_locale') || 'en';
+    if (!COPY[currentLang]) currentLang = 'en';
+
+    function renderCopy(state) {
+      const c = COPY[currentLang];
+      document.getElementById('hdr-title').textContent = c.title;
+      document.getElementById('hdr-sub').textContent = c.tagline;
+      document.getElementById('main-title').textContent = c.title;
+      document.getElementById('tagline').textContent = c.tagline;
+      document.getElementById('desc').textContent = c.desc;
+      document.getElementById('retry-btn').textContent = c.retry;
+      document.getElementById('cached-btn').textContent = c.cachedHome;
+      document.getElementById('last-online-label').textContent = c.lastLabel;
+      const last = localStorage.getItem('bc_last_online_at');
+      document.getElementById('last-online-val').textContent = last ? new Date(Number(last)).toLocaleString() : c.unknown;
+      document.getElementById('status-text').textContent =
+        state === 'restored' ? c.statusRestored : state === 'checking' ? c.statusChecking : c.statusOffline;
+      document.querySelectorAll('.lang-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.lang === currentLang);
+      });
+    }
+
+    function setLang(l) {
+      currentLang = COPY[l] ? l : 'en';
+      try { localStorage.setItem('bc_locale', currentLang); } catch {}
+      renderCopy();
+    }
+
+    async function checkNow() {
+      renderCopy('checking');
+      try {
+        const res = await fetch('/api/health', { cache: 'no-store' });
+        if (res.ok) {
+          document.getElementById('status-pill').classList.add('restored');
+          renderCopy('restored');
+          const params = new URLSearchParams(window.location.search);
+          const next = params.get('from');
+          const safeNext =
+            next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\')
+              ? next
+              : '/';
+          setTimeout(() => {
+            window.location.replace(safeNext);
+          }, 900);
+          return;
+        }
+      } catch {}
+      renderCopy('offline');
+    }
+
+    renderCopy('offline');
+    window.addEventListener('online', checkNow);
+    setInterval(checkNow, 5000);
+  </script>
+</body>
+</html>
