@@ -87,6 +87,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:generate
+      - name: Build shared workspace packages
+        run: |
+          pnpm --filter @babar/shared-types build
+          pnpm --filter @babar/validation build
       - name: Deploy migrations to disposable CI database
         run: pnpm exec prisma migrate deploy --schema=prisma/schema.prisma
       - name: Seed synthetic test fixtures into disposable CI database
