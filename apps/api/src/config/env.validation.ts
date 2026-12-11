@@ -60,14 +60,36 @@ export function validateEnvironment(config: Record<string, unknown>): Record<str
 
   const allowLocalStorage = getStr('ALLOW_LOCAL_STORAGE_IN_PROD') === 'true';
   if (!allowLocalStorage) {
-    if (
-      getStr('STORAGE_DRIVER') !== 's3' ||
-      !getStr('S3_BUCKET') ||
-      !getStr('S3_ACCESS_KEY_ID') ||
-      !getStr('S3_SECRET_ACCESS_KEY')
-    ) {
+    const storageDriver = getStr('STORAGE_DRIVER').toLowerCase();
+    if (storageDriver === 'cloudinary') {
+      const cloudName = getStr('CLOUDINARY_CLOUD_NAME');
+      const apiKey = getStr('CLOUDINARY_API_KEY');
+      const apiSecret = getStr('CLOUDINARY_API_SECRET');
+      if (
+        !cloudName ||
+        !apiKey ||
+        !apiSecret ||
+        hasPlaceholder(cloudName) ||
+        hasPlaceholder(apiKey) ||
+        hasPlaceholder(apiSecret)
+      ) {
+        errors.push(
+          'STORAGE_DRIVER=cloudinary with non-placeholder CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET is required in production.',
+        );
+      }
+    } else if (storageDriver === 's3') {
+      if (
+        !getStr('S3_BUCKET') ||
+        !getStr('S3_ACCESS_KEY_ID') ||
+        !getStr('S3_SECRET_ACCESS_KEY')
+      ) {
+        errors.push(
+          'STORAGE_DRIVER=s3 with S3_BUCKET, S3_ACCESS_KEY_ID, and S3_SECRET_ACCESS_KEY is required in production.',
+        );
+      }
+    } else {
       errors.push(
-        'STORAGE_DRIVER=s3 with S3_BUCKET, S3_ACCESS_KEY_ID, and S3_SECRET_ACCESS_KEY is required in production (local disk storage is disabled).',
+        'STORAGE_DRIVER must be "cloudinary" or "s3" with valid provider credentials in production (local disk storage is disabled).',
       );
     }
   }

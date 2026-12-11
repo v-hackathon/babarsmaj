@@ -836,6 +836,46 @@ describe('Production Security & Authorization Regression Tests', () => {
           S3_SECRET_ACCESS_KEY: 'secret-key',
         }),
       ).not.toThrow();
+
+      expect(() =>
+        validateEnvironment({
+          NODE_ENV: 'production',
+          DATABASE_URL: 'postgresql://u:p@db.example.com:5432/babar',
+          JWT_ACCESS_SECRET: 'prod-access-secret-with-more-than-32-chars-ok',
+          JWT_REFRESH_SECRET: 'prod-refresh-secret-with-more-than-32-chars-ok',
+          SIGNED_URL_SECRET: 'prod-signed-url-secret-at-least-24-chars',
+          APP_URL: 'https://babarcommunity.org',
+          API_URL: 'https://api.babarcommunity.org',
+          CORS_ORIGINS: 'https://babarcommunity.org',
+          SMTP_HOST: 'smtp.resend.com',
+          SMTP_USER: 'resend',
+          SMTP_PASS: 're_live_secret_token',
+          STORAGE_DRIVER: 'cloudinary',
+          CLOUDINARY_CLOUD_NAME: 'demo-cloud-name',
+          CLOUDINARY_API_KEY: '123456789012345',
+          CLOUDINARY_API_SECRET: 'synthetic-cloudinary-secret-for-unit-test',
+        }),
+      ).not.toThrow();
+
+      expect(() =>
+        validateEnvironment({
+          NODE_ENV: 'production',
+          DATABASE_URL: 'postgresql://u:p@db.example.com:5432/babar',
+          JWT_ACCESS_SECRET: 'prod-access-secret-with-more-than-32-chars-ok',
+          JWT_REFRESH_SECRET: 'prod-refresh-secret-with-more-than-32-chars-ok',
+          SIGNED_URL_SECRET: 'prod-signed-url-secret-at-least-24-chars',
+          APP_URL: 'https://babarcommunity.org',
+          API_URL: 'https://api.babarcommunity.org',
+          CORS_ORIGINS: 'https://babarcommunity.org',
+          SMTP_HOST: 'smtp.resend.com',
+          SMTP_USER: 'resend',
+          SMTP_PASS: 're_live_secret_token',
+          STORAGE_DRIVER: 'cloudinary',
+          CLOUDINARY_CLOUD_NAME: '',
+          CLOUDINARY_API_KEY: '',
+          CLOUDINARY_API_SECRET: '',
+        }),
+      ).toThrow(/CLOUDINARY_CLOUD_NAME/);
     });
   });
 });

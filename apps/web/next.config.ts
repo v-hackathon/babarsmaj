@@ -6,6 +6,8 @@ function buildConfiguredImagePatterns(): NonNullable<NextConfig['images']>['remo
     { protocol: 'http', hostname: '127.0.0.1' },
     { protocol: 'https', hostname: 'i.ytimg.com' },
     { protocol: 'https', hostname: 'lh3.googleusercontent.com' },
+    { protocol: 'https', hostname: 'res.cloudinary.com' },
+    { protocol: 'https', hostname: 'api.cloudinary.com' },
   ];
   const candidates = [
     process.env.NEXT_PUBLIC_API_URL,

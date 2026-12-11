@@ -14,6 +14,7 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { v2 as cloudinary } from 'cloudinary';
 import * as crypto from 'crypto';
 import * as fs from 'fs/promises';
 import * as path from 'path';
@@ -33,26 +34,55 @@ const ALLOWED_MIME_TYPES = new Set([
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB for images/docs
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB for approved videos
 
+type CloudinaryResourceType = 'image' | 'video' | 'raw';
+type CloudinaryDeliveryType = 'upload' | 'private';
+
 @Injectable()
 export class StorageService {
-  private readonly driver: 's3' | 'local';
+  private readonly driver: 's3' | 'cloudinary' | 'local';
   private readonly s3Client?: S3Client;
   private readonly bucket?: string;
+  private readonly cloudinaryConfigured: boolean = false;
   private readonly localRoot: string;
   private readonly signedUrlSecret: string;
 
   constructor(private readonly configService: ConfigService) {
-    const s3Bucket = this.configService.get<string>('S3_BUCKET');
-    const s3Endpoint = this.configService.get<string>('S3_ENDPOINT');
-    this.driver =
-      this.configService.get<string>('STORAGE_DRIVER') === 's3' && s3Bucket ? 's3' : 'local';
+    const requestedDriver = (this.configService.get<string>('STORAGE_DRIVER') || 'local')
+      .trim()
+      .toLowerCase();
+    const s3Bucket = this.configService.get<string>('S3_BUCKET')?.trim();
+    const s3Endpoint = this.configService.get<string>('S3_ENDPOINT')?.trim();
+
+    if (requestedDriver === 'cloudinary') {
+      const cloudName = this.configService.get<string>('CLOUDINARY_CLOUD_NAME')?.trim();
+      const apiKey = this.configService.get<string>('CLOUDINARY_API_KEY')?.trim();
+      const apiSecret = this.configService.get<string>('CLOUDINARY_API_SECRET')?.trim();
+      if (!cloudName || !apiKey || !apiSecret) {
+        throw new Error(
+          'STORAGE_DRIVER=cloudinary requires CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET.',
+        );
+      }
+      this.driver = 'cloudinary';
+      this.cloudinaryConfigured = true;
+      cloudinary.config({
+        cloud_name: cloudName,
+        api_key: apiKey,
+        api_secret: apiSecret,
+        secure: true,
+      });
+    } else if (requestedDriver === 's3' && s3Bucket) {
+      this.driver = 's3';
+    } else {
+      this.driver = 'local';
+    }
+
     if (
       process.env.NODE_ENV === 'production' &&
-      this.driver !== 's3' &&
+      this.driver === 'local' &&
       process.env.ALLOW_LOCAL_STORAGE_IN_PROD !== 'true'
     ) {
       throw new Error(
-        'STORAGE_DRIVER=s3 and S3_BUCKET are required in production. Local filesystem storage is disabled for private documents.',
+        'STORAGE_DRIVER=s3 or STORAGE_DRIVER=cloudinary is required in production. Local filesystem storage is disabled for private documents.',
       );
     }
     this.localRoot = path.resolve(
@@ -213,6 +243,57 @@ export class StorageService {
     return { format, mimeType: expectedMime, width, height };
   }
 
+  /**
+   * Public media folders use public Cloudinary delivery (`upload`);
+   * resumes, certificates, identity docs, welfare docs, matrimonial photos,
+   * and unrecognized folders default fail-closed to private signed delivery.
+   */
+  private isPublicCloudinaryFolder(folderOrKey: string): boolean {
+    const normalized = folderOrKey.replace(/\\/g, '/').replace(/^\/+/, '');
+    if (
+      normalized === 'cms' ||
+      normalized.startsWith('cms/') ||
+      normalized.startsWith('gallery/') ||
+      normalized.startsWith('community-share/') ||
+      normalized.startsWith('website-admins/')
+    ) {
+      return true;
+    }
+    if (/^members\/[^/]+\/photo(?:\/|$)/.test(normalized)) {
+      return true;
+    }
+    if (/^employers\/[^/]+\/logo(?:\/|$)/.test(normalized)) {
+      return true;
+    }
+    return false;
+  }
+
+  private resolveCloudinarySpec(storageKey: string): {
+    publicId: string;
+    resourceType: CloudinaryResourceType;
+    format: string;
+    deliveryType: CloudinaryDeliveryType;
+    isPublic: boolean;
+  } {
+    const normalized = storageKey.replace(/\\/g, '/').replace(/^\/+/, '');
+    const ext = path.posix.extname(normalized).toLowerCase();
+    let resourceType: CloudinaryResourceType = 'raw';
+    if (['.jpg', '.jpeg', '.png', '.webp'].includes(ext)) {
+      resourceType = 'image';
+    } else if (['.mp4', '.webm', '.mov'].includes(ext)) {
+      resourceType = 'video';
+    }
+
+    const publicId =
+      resourceType === 'raw' || !ext
+        ? normalized
+        : normalized.slice(0, normalized.length - ext.length);
+    const format = resourceType === 'raw' ? '' : ext.slice(1);
+    const isPublic = this.isPublicCloudinaryFolder(normalized);
+    const deliveryType: CloudinaryDeliveryType = isPublic ? 'upload' : 'private';
+    return { publicId, resourceType, format, deliveryType, isPublic };
+  }
+
   async uploadPrivate(
     folder: string,
     file: { buffer: Buffer; mimetype: string; originalname: string; size: number },
@@ -224,14 +305,39 @@ export class StorageService {
       'image/png': '.png',
       'image/webp': '.webp',
       'application/pdf': '.pdf',
+      'application/msword': '.doc',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
       'video/mp4': '.mp4',
       'video/webm': '.webm',
       'video/quicktime': '.mov',
     };
     const safeExt = extByMimeMap[normalizedMime] || '.bin';
-    const key = `${folder.replace(/[^a-zA-Z0-9/_-]/g, '')}/${crypto.randomUUID()}${safeExt}`;
+    const cleanFolder = folder.replace(/[^a-zA-Z0-9/_-]/g, '').replace(/^\/+|\/+$/g, '');
+    const key = `${cleanFolder}/${crypto.randomUUID()}${safeExt}`;
 
-    if (this.driver === 's3' && this.s3Client && this.bucket) {
+    if (this.driver === 'cloudinary' && this.cloudinaryConfigured) {
+      const spec = this.resolveCloudinarySpec(key);
+      await new Promise<void>((resolve, reject) => {
+        const uploadStream = cloudinary.uploader.upload_stream(
+          {
+            public_id: spec.publicId,
+            resource_type: spec.resourceType,
+            type: spec.deliveryType,
+            overwrite: false,
+            unique_filename: false,
+          },
+          (err, result) => {
+            if (err || !result?.public_id) {
+              return reject(
+                new Error(`Cloudinary upload failed: ${err?.message || 'missing asset public_id'}`),
+              );
+            }
+            resolve();
+          },
+        );
+        uploadStream.end(file.buffer);
+      });
+    } else if (this.driver === 's3' && this.s3Client && this.bucket) {
       await this.s3Client.send(
         new PutObjectCommand({
           Bucket: this.bucket,
@@ -255,6 +361,24 @@ export class StorageService {
   }
 
   async getSignedDownloadUrl(storageKey: string, ttlSeconds = 3600): Promise<string> {
+    if (this.driver === 'cloudinary' && this.cloudinaryConfigured) {
+      const spec = this.resolveCloudinarySpec(storageKey);
+      if (spec.isPublic) {
+        return cloudinary.url(spec.publicId, {
+          resource_type: spec.resourceType,
+          type: 'upload',
+          format: spec.format || undefined,
+          secure: true,
+        });
+      }
+      const expiresAt = Math.floor(Date.now() / 1000) + ttlSeconds;
+      return cloudinary.utils.private_download_url(spec.publicId, spec.format, {
+        resource_type: spec.resourceType,
+        type: 'private',
+        expires_at: expiresAt,
+        attachment: false,
+      });
+    }
     if (this.driver === 's3' && this.s3Client && this.bucket) {
       return getSignedUrl(
         this.s3Client,
@@ -353,6 +477,12 @@ export class StorageService {
 
   async getObjectBuffer(storageKey: string): Promise<Buffer | null> {
     try {
+      if (this.driver === 'cloudinary' && this.cloudinaryConfigured) {
+        const downloadUrl = await this.getSignedDownloadUrl(storageKey, 120);
+        const res = await fetch(downloadUrl, { signal: AbortSignal.timeout(15000) });
+        if (!res.ok) return null;
+        return Buffer.from(await res.arrayBuffer());
+      }
       if (this.driver === 's3' && this.s3Client && this.bucket) {
         const res = await this.s3Client.send(
           new GetObjectCommand({ Bucket: this.bucket, Key: storageKey }),
@@ -371,7 +501,10 @@ export class StorageService {
 
   async objectExists(storageKey: string): Promise<boolean> {
     if (!storageKey) return false;
-    if (this.driver === 's3' && this.s3Client && this.bucket) {
+    if (
+      (this.driver === 's3' && this.s3Client && this.bucket) ||
+      (this.driver === 'cloudinary' && this.cloudinaryConfigured)
+    ) {
       return true;
     }
     const resolved = await this.resolveExistingLocalFile(storageKey);
@@ -381,6 +514,15 @@ export class StorageService {
   async deleteObject(storageKey: string): Promise<void> {
     if (!storageKey) return;
     try {
+      if (this.driver === 'cloudinary' && this.cloudinaryConfigured) {
+        const spec = this.resolveCloudinarySpec(storageKey);
+        await cloudinary.uploader.destroy(spec.publicId, {
+          resource_type: spec.resourceType,
+          type: spec.deliveryType,
+          invalidate: true,
+        });
+        return;
+      }
       if (this.driver === 's3' && this.s3Client && this.bucket) {
         await this.s3Client.send(
           new DeleteObjectCommand({ Bucket: this.bucket, Key: storageKey }),
