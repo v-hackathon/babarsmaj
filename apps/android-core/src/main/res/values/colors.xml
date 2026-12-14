@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="babar_navy">#101D38</color>
+    <color name="babar_navy_light">#172744</color>
+    <color name="babar_gold">#D6A84B</color>
+    <color name="babar_white">#FFFFFF</color>
+    <color name="babar_surface">#FDFBF7</color>
+    <color name="babar_slate">#475569</color>
+    <color name="babar_green">#28745B</color>
+    <color name="babar_red">#B91C1C</color>
+</resources>

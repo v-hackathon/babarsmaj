@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="admin_portal"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_admin_portal_short"
+        android:shortcutLongLabel="@string/shortcut_admin_portal_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://babarsmaj.vercel.app/admin/login?app_mode=apk&amp;app_target=admin"
+            android:targetClass="org.babarcommunity.admin.AdminLauncherActivity"
+            android:targetPackage="org.babarcommunity.admin" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="check_updates"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_updates_short"
+        android:shortcutLongLabel="@string/shortcut_updates_long">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="org.babarcommunity.admin.AdminLauncherActivity"
+            android:targetPackage="org.babarcommunity.admin">
+            <extra
+                android:name="org.babarcommunity.extra.OPEN_UPDATES"
+                android:value="true" />
+        </intent>
+    </shortcut>
+</shortcuts>

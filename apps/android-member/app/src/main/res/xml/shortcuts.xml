@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="member_dashboard"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_member_home_short"
+        android:shortcutLongLabel="@string/shortcut_member_home_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://babarsmaj.vercel.app/dashboard?app_mode=apk&amp;app_target=member"
+            android:targetClass="org.babarcommunity.member.MemberLauncherActivity"
+            android:targetPackage="org.babarcommunity.member" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="check_updates"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_updates_short"
+        android:shortcutLongLabel="@string/shortcut_updates_long">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="org.babarcommunity.member.MemberLauncherActivity"
+            android:targetPackage="org.babarcommunity.member">
+            <extra
+                android:name="org.babarcommunity.extra.OPEN_UPDATES"
+                android:value="true" />
+        </intent>
+    </shortcut>
+</shortcuts>

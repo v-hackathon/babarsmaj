@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_member_home_short">Dashboard</string>
+    <string name="shortcut_member_home_long">Open Member Dashboard</string>
+    <string name="shortcut_updates_short">App Updates</string>
+    <string name="shortcut_updates_long">Check for App Updates</string>
+</resources>

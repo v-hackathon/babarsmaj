@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="twa_logo_desc">Babar Community Logo</string>
+    <string name="twa_default_title">BABAR COMMUNITY</string>
+    <string name="twa_default_subtitle">Together We Grow, Together We Connect</string>
+    <string name="twa_status_preparing">Connecting securely…</string>
+    <string name="twa_update_available">Update Available</string>
+    <string name="twa_update_mandatory">Required Security Update</string>
+    <string name="twa_update_now">Update Now</string>
+    <string name="twa_later">Later</string>
+    <string name="twa_retry">Retry</string>
+    <string name="twa_continue_app">Continue to App</string>
+    <string name="twa_open_app">Open App</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_admin_portal_short">Admin Portal</string>
+    <string name="shortcut_admin_portal_long">Open Babar Admin Portal</string>
+    <string name="shortcut_updates_short">App Updates</string>
+    <string name="shortcut_updates_long">Check for Admin App Updates</string>
+</resources>

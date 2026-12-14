@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.BabarTwaSplash" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/babar_navy</item>
+        <item name="colorPrimaryVariant">@color/babar_navy</item>
+        <item name="colorSecondary">@color/babar_gold</item>
+        <item name="android:windowBackground">@color/babar_navy</item>
+        <item name="android:statusBarColor">@color/babar_navy</item>
+        <item name="android:navigationBarColor">@color/babar_navy</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="ShapeAppearance.BabarCircle" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">50%</item>
+    </style>
+</resources>
