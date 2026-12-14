@@ -17,6 +17,7 @@ import { ConnectivityProvider } from '@/components/network/ConnectivityProvider'
 import { LoadingProvider } from '@/components/loading';
 import { AppModeProvider, useAppMode } from '@/components/pwa/AppModeProvider';
 import { InstallAppModal } from '@/components/pwa/InstallAppModal';
+import { SwUpdateProvider } from '@/components/pwa/SwUpdateProvider';
 import {
   hasCompletedWelcomeThisSession,
   shouldAutoShowWelcomeForPath,
@@ -84,11 +85,6 @@ export function AppProviders({
     const saved =
       typeof window !== 'undefined' ? window.localStorage.getItem('bc_locale') : null;
     if (saved) setLocaleState(normalizeLocale(saved));
-    if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-      navigator.serviceWorker
-        .register('/sw.js', { scope: '/', updateViaCache: 'none' })
-        .catch(() => undefined);
-    }
     refreshUser();
   }, [refreshUser]);
 
@@ -134,6 +130,7 @@ export function AppProviders({
             <GlobalAuthAndMaintenanceListener user={user} toast={toast} />
             <LoadingProvider>
               <ConnectivityProvider dict={dict}>{children}</ConnectivityProvider>
+              <SwUpdateProvider />
             </LoadingProvider>
             <AiAssistantGate />
             <InstallAppModal />

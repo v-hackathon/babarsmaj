@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v10';
+const CACHE_VERSION = 'v11';
 const APP_SHELL_CACHE = `babar-samaj-shell-${CACHE_VERSION}`;
 const STATIC_ASSETS_CACHE = `babar-samaj-static-${CACHE_VERSION}`;
 const PUBLIC_PAGES_CACHE = `babar-samaj-public-${CACHE_VERSION}`;
@@ -93,7 +93,7 @@ async function precacheHtmlAndAssets() {
 
   for (const urlPath of CORE_SHELL_URLS) {
     try {
-      const res = await fetch(urlPath, { cache: 'reload' });
+      const res = await fetch(urlPath, { cache: 'no-store' });
       if (res.ok) {
         await shellCache.put(urlPath, res.clone());
         const contentType = res.headers.get('content-type') || '';
@@ -116,7 +116,7 @@ async function precacheHtmlAndAssets() {
   await Promise.all(
     Array.from(assetUrls).map(async (assetPath) => {
       try {
-        const res = await fetch(assetPath, { cache: 'reload' });
+        const res = await fetch(assetPath, { cache: 'no-cache' });
         if (res.ok) {
           await staticCache.put(assetPath, res);
         }
@@ -125,6 +125,16 @@ async function precacheHtmlAndAssets() {
       }
     }),
   );
+}
+
+async function clearStaleRuntimeCaches() {
+  const keys = await caches.keys();
+  await Promise.all([
+    caches.delete(PUBLIC_PAGES_CACHE),
+    caches.delete(STATIC_ASSETS_CACHE),
+    ...keys.filter((k) => !ACTIVE_CACHES.has(k)).map((k) => caches.delete(k)),
+  ]);
+  await precacheHtmlAndAssets();
 }
 
 async function fetchWithTimeout(request, timeoutMs) {
@@ -138,26 +148,47 @@ async function fetchWithTimeout(request, timeoutMs) {
 }
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(precacheHtmlAndAssets());
-  self.skipWaiting();
+  event.waitUntil(
+    (async () => {
+      await precacheHtmlAndAssets();
+      // Activate immediately only on initial registration (no existing active worker).
+      // For updates, remain in 'waiting' so active users/forms are never interrupted.
+      if (!self.registration.active) {
+        await self.skipWaiting();
+      }
+    })(),
+  );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
+    (async () => {
+      const keys = await caches.keys();
+      await Promise.all(
         keys.filter((k) => !ACTIVE_CACHES.has(k)).map((k) => caches.delete(k)),
-      ),
-    ),
+      );
+      await self.clients.claim();
+    })(),
   );
-  self.clients.claim();
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
+  const type = event.data && event.data.type;
+  if (type === 'SKIP_WAITING') {
     self.skipWaiting();
+    return;
   }
-  if (event.data && event.data.type === 'WARM_OFFLINE_SHELL') {
+  if (type === 'CLEAR_PUBLIC_AND_STATIC_CACHES') {
+    event.waitUntil(
+      clearStaleRuntimeCaches().finally(() => {
+        if (event.ports && event.ports[0]) {
+          event.ports[0].postMessage({ ok: true });
+        }
+      }),
+    );
+    return;
+  }
+  if (type === 'WARM_OFFLINE_SHELL') {
     event.waitUntil(precacheHtmlAndAssets());
   }
 });
@@ -170,8 +201,9 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // 1. Health, API, and Next HMR/dev chunks: Strictly network-only, never cache
+  // 1. Health, API, version probe, SW script, and Next HMR/dev chunks: Strictly network-only, never cache
   if (
+    url.pathname === '/sw.js' ||
     url.pathname.startsWith('/api/') ||
     url.pathname.includes('webpack') ||
     url.pathname.includes('hot-update')
