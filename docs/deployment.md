@@ -17,7 +17,7 @@ pnpm build
 
 ## Production Recommendations
 - **Frontend**: Deploy `apps/web` on Vercel or containerized Node.js behind HTTPS/TLS (`NEXT_PUBLIC_API_URL=/api/v1`, `INTERNAL_API_URL=https://<api-domain>/api/v1`).
-- **Backend**: Deploy `apps/api` on Render or a Node.js 20+ container/VM (`pnpm --filter @babar/api start:prod`) with Chromium installed (`CHROMIUM_EXECUTABLE_PATH`) for Unicode PDF generation.
+- **Backend**: Deploy `apps/api` on Render or a Node.js 20+ container/VM (`pnpm --filter @babar/api start:prod`) with Chromium installed (`CHROMIUM_EXECUTABLE_PATH`) for Unicode PDF generation. If Render uses native Node instead of `apps/api/Dockerfile`, set Render Build Command to `pnpm install --frozen-lockfile && pnpm db:generate && pnpm --filter @babar/shared-types build && pnpm --filter @babar/validation build && pnpm --filter @babar/api build` (or `pnpm install --frozen-lockfile && pnpm build`).
 - **PostgreSQL**: Managed PostgreSQL 16/18 with daily automated `pg_dump` snapshots and point-in-time recovery (PITR). Use `scripts/backup-db.ps1` or `pg_dump` in cron.
 - **Object & Media Storage**:
   - **Cloudinary (`STORAGE_DRIVER=cloudinary`)**: Set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` on the backend only (never expose `CLOUDINARY_API_SECRET` to the frontend). Public community media (member profile photos, CMS/event banners, gallery media, community share, employer logos) uses public CDN delivery (`upload`), while resumes, scholarship/welfare/member documents, and matrimonial photos use Cloudinary `private` delivery with short-lived HMAC-signed download URLs.

@@ -8,7 +8,7 @@
     "dev": "pnpm --parallel --filter @babar/api --filter @babar/web dev",
     "dev:api": "pnpm --filter @babar/api dev",
     "dev:web": "pnpm --filter @babar/web dev",
-    "build": "pnpm --filter @babar/shared-types build && pnpm --filter @babar/validation build && pnpm --filter @babar/api build && pnpm --filter @babar/web build",
+    "build": "pnpm db:generate && pnpm --filter @babar/shared-types build && pnpm --filter @babar/validation build && pnpm --filter @babar/api build && pnpm --filter @babar/web build",
     "typecheck": "pnpm -r typecheck",
     "lint": "pnpm -r lint",
     "test": "pnpm --filter @babar/shared-types test && pnpm --filter @babar/validation test && pnpm --filter @babar/api test && pnpm --filter @babar/web test",
