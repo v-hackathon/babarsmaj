@@ -395,11 +395,22 @@
     "restoredBanner": "Connection Restored — You're back online with Babar Samaj."
   },
   "welcomeIntro": {
-    "skip": "Skip",
+    "skip": "Skip Intro",
     "replay": "Replay Welcome Intro",
     "settingsTitle": "Welcome Experience",
     "settingsDesc": "Replay the multilingual Babar Community welcome introduction.",
     "localizedCaptionEn": "Heartfelt welcome to Babar Community",
-    "localizedCaptionHi": "बाबर समाज में आपका हार्दिक स्वागत है"
+    "localizedCaptionHi": "बाबर समाज में आपका हार्दिक स्वागत है",
+    "brandTitle": "Babar Community",
+    "stepOf": "Step",
+    "autoRedirectNote": "Entering Babar Community homepage...",
+    "step1Label": "Welcome",
+    "step1Message": "Welcome to Babar Community",
+    "step2Label": "Our Purpose",
+    "step2Message": "Connecting Our Community, Building Our Future.",
+    "step3Label": "Our Services",
+    "step3Message": "Discover Members, Jobs, Matrimonial Services, Scholarships, Welfare and Community Events.",
+    "step4Label": "Our Mission",
+    "step4Message": "Together We Grow, Together We Connect."
   }
 }

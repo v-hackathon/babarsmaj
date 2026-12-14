@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   LogIn,
   LogOut,
+  Play,
   Settings,
   ShieldCheck,
   User,
@@ -16,6 +17,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { triggerWelcomeReplay } from '@/components/loading/welcome-session';
 import { useApp } from '@/components/providers';
 import { useAppMode } from '@/components/pwa/AppModeProvider';
 import { isAdminUser } from '@/lib/rbac';
@@ -149,6 +151,18 @@ export function ProfileBottomSheet({
               );
             })
           )}
+
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              triggerWelcomeReplay();
+            }}
+            className="w-full flex items-center gap-3 rounded-xl border border-[#e5dfd0] bg-[#F7F6F2]/60 px-4 py-3 text-sm font-semibold text-[#101D35] active:bg-[#efeae0] cursor-pointer"
+          >
+            <Play className="h-5 w-5 text-[#D6AD4B]" />
+            <span>{dict.welcomeIntro.replay}</span>
+          </button>
         </div>
       </div>
     </div>

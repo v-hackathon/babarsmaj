@@ -8,11 +8,13 @@ import {
   LayoutDashboard,
   LogIn,
   LogOut,
+  Play,
   ShieldCheck,
   User,
   UserPlus,
   X,
 } from 'lucide-react';
+import { triggerWelcomeReplay } from '@/components/loading/welcome-session';
 import { LOCALE_LABELS, SUPPORTED_LOCALES, SupportedLocale } from '@babar/config';
 import { useApp } from '@/components/providers';
 import { useAppMode } from '@/components/pwa/AppModeProvider';
@@ -186,6 +188,17 @@ export function MobileNavDrawer({
 
         {/* Separated Member Portal & Admin Portal Footer Area */}
         <div className="p-4 border-t border-[#e5dfd0] bg-[#F7F6F2] space-y-2.5 pb-safe-bottom">
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              triggerWelcomeReplay();
+            }}
+            className="w-full flex items-center justify-center gap-2 min-h-[40px] rounded-xl border border-[#d6cfc0] bg-white px-3 text-xs font-semibold text-[#111D35] hover:border-[#D6AA48] transition-colors cursor-pointer"
+          >
+            <Play className="h-3.5 w-3.5 text-[#D6AA48]" />
+            <span>{dict.welcomeIntro.replay}</span>
+          </button>
           {user ? (
             <>
               <div className="flex items-center justify-between gap-2 px-1 pb-1">

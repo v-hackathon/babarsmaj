@@ -17,6 +17,11 @@ import { ConnectivityProvider } from '@/components/network/ConnectivityProvider'
 import { LoadingProvider } from '@/components/loading';
 import { AppModeProvider, useAppMode } from '@/components/pwa/AppModeProvider';
 import { InstallAppModal } from '@/components/pwa/InstallAppModal';
+import {
+  hasCompletedWelcomeThisSession,
+  shouldAutoShowWelcomeForPath,
+  WELCOME_STATE_EVENT,
+} from '@/components/loading/welcome-session';
 
 interface AppContextValue {
   locale: SupportedLocale;
@@ -162,8 +167,26 @@ function AiAssistantGate() {
   const pathname = usePathname() || '/';
   const { isAppMode, popupOpen } = useAppMode();
   const [activated, setActivated] = useState(false);
+  const [welcomeBlocking, setWelcomeBlocking] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return shouldAutoShowWelcomeForPath(window.location.pathname) && !hasCompletedWelcomeThisSession();
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    setWelcomeBlocking(
+      shouldAutoShowWelcomeForPath(pathname) && !hasCompletedWelcomeThisSession(),
+    );
+    const onWelcomeState = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ active?: boolean }>).detail;
+      setWelcomeBlocking(Boolean(detail?.active));
+    };
+    window.addEventListener(WELCOME_STATE_EVENT, onWelcomeState);
+    return () => window.removeEventListener(WELCOME_STATE_EVENT, onWelcomeState);
+  }, [pathname]);
 
   const hideOnRoute =
+    welcomeBlocking ||
     popupOpen ||
     pathname.startsWith('/admin') ||
     pathname.startsWith('/error') ||

@@ -8,7 +8,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useLoading } from '@/hooks/useLoading';
 import {
   BackgroundTaskIndicator,
@@ -17,9 +17,13 @@ import {
 } from './Loaders';
 import {
   WELCOME_REPLAY_EVENT,
-  WELCOME_SESSION_KEY,
   WelcomeAnimation,
 } from './WelcomeAnimation';
+import {
+  hasCompletedWelcomeThisSession,
+  markWelcomeCompletedThisSession,
+  shouldAutoShowWelcomeForPath,
+} from './welcome-session';
 
 interface LoadingContextValue {
   isInitialReady: boolean;
@@ -41,6 +45,7 @@ export function useLoadingContext() {
 
 export function LoadingProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { activeApiCount, activePageCount, isNavigating, transfers, cancelTransfer } =
     useLoading();
 
@@ -48,26 +53,43 @@ export function LoadingProvider({ children }: { children: React.ReactNode }) {
   const [showWelcome, setShowWelcome] = useState(false);
   const [routeTransitioning, setRouteTransitioning] = useState(false);
   const evaluatedInitialEntryRef = useRef(false);
+  const openedViaReplayRef = useRef(false);
+  const redirectingHomeRef = useRef(false);
 
-  // Keep first-paint non-blocking on initial navigation (LCP/FCP friendly).
-  // Welcome animation remains available anytime via "Replay Welcome" trigger.
+  // Show the branded Welcome Intro once per active browser/app session on initial '/' launch.
+  // Direct /login, /register, /admin, and deep-linked routes remain uninterrupted.
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    if (typeof document !== 'undefined') {
+      delete document.documentElement.dataset.bcWelcomePending;
+    }
     if (evaluatedInitialEntryRef.current) return;
     evaluatedInitialEntryRef.current = true;
+
     try {
       window.localStorage.removeItem('bc_welcome_completed');
-      window.sessionStorage.setItem(WELCOME_SESSION_KEY, '1');
-      window.sessionStorage.setItem('bc_splash_seen', '1');
     } catch {
       // Ignore storage errors
     }
+
+    if (shouldAutoShowWelcomeForPath(pathname) && !hasCompletedWelcomeThisSession()) {
+      openedViaReplayRef.current = false;
+      setShowSplash(false);
+      setShowWelcome(true);
+      return;
+    }
+
+    // Entered directly on a non-home route (e.g. /login, /register, /admin): keep session clean
+    if (!shouldAutoShowWelcomeForPath(pathname)) {
+      markWelcomeCompletedThisSession();
+    }
   }, [pathname]);
 
-  // Listen for manual replay trigger from Settings / Footer
+  // Listen for manual replay trigger from Settings / Menus / Footer
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onReplay = () => {
+      openedViaReplayRef.current = true;
       setShowSplash(false);
       setShowWelcome(true);
     };
@@ -76,18 +98,31 @@ export function LoadingProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const replayWelcome = useCallback(() => {
+    openedViaReplayRef.current = true;
     setShowSplash(false);
     setShowWelcome(true);
   }, []);
 
   const completeWelcome = useCallback(() => {
+    openedViaReplayRef.current = false;
     setShowWelcome(false);
-  }, []);
+    // Automatically redirect to the main homepage when finished/skipped from a sub-route,
+    // without triggering duplicate navigation or reload loops when already on '/'.
+    if (!shouldAutoShowWelcomeForPath(pathname) && !redirectingHomeRef.current) {
+      redirectingHomeRef.current = true;
+      router.replace('/');
+    }
+  }, [pathname, router]);
 
-  // End route navigation indicator cleanly on route change commit
+  // End route navigation indicator cleanly on route change commit; dismiss non-replay intro if route changes
   useEffect(() => {
     setRouteTransitioning(false);
-  }, [pathname]);
+    redirectingHomeRef.current = false;
+    if (showWelcome && !openedViaReplayRef.current && !shouldAutoShowWelcomeForPath(pathname)) {
+      markWelcomeCompletedThisSession();
+      setShowWelcome(false);
+    }
+  }, [pathname, showWelcome]);
 
   // Listen cleanly for internal link clicks to trigger the thin top RouteLoader bar
   useEffect(() => {

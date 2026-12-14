@@ -1,62 +1,22 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import { ArrowRight } from 'lucide-react';
+import { LOCALE_LABELS, SUPPORTED_LOCALES, SupportedLocale } from '@babar/config';
 import { useApp } from '@/components/providers';
 import { BrandLogo } from '@/components/brand/BrandLogo';
+import {
+  buildWelcomeSequenceScreens,
+  markWelcomeCompletedThisSession,
+  notifyWelcomeStateChange,
+  prefersReducedMotion,
+  WELCOME_REPLAY_EVENT,
+  WELCOME_SESSION_KEY,
+  triggerWelcomeReplay,
+} from './welcome-session';
 
-export const WELCOME_REPLAY_EVENT = 'bc:replay-welcome';
-export const WELCOME_SESSION_KEY = 'bc_welcome_tab_shown';
-
-export function triggerWelcomeReplay() {
-  if (typeof window === 'undefined') return;
-  window.dispatchEvent(new CustomEvent(WELCOME_REPLAY_EVENT));
-}
-
-interface WelcomeStep {
-  id: number;
-  durationMs: number;
-  text: string;
-  fontClass: string;
-  isBrandIntro?: boolean;
-  isFinale?: boolean;
-}
-
-const WELCOME_STEPS: WelcomeStep[] = [
-  {
-    id: 0,
-    durationMs: 700,
-    text: 'Welcome',
-    fontClass: '',
-  },
-  {
-    id: 1,
-    durationMs: 700,
-    text: 'स्वागत है',
-    fontClass: 'font-hi',
-  },
-  {
-    id: 2,
-    durationMs: 700,
-    text: 'સ્વાગત છે',
-    fontClass: 'font-gu',
-  },
-  {
-    id: 3,
-    durationMs: 1000,
-    text: 'Welcome to Babar Community',
-    fontClass: '',
-    isBrandIntro: true,
-  },
-  {
-    id: 4,
-    durationMs: 2000,
-    text: 'બાબર સમાજમાં આપનું હાર્દિક સ્વાગત છે',
-    fontClass: 'font-gu',
-    isFinale: true,
-  },
-];
+export { WELCOME_REPLAY_EVENT, WELCOME_SESSION_KEY, triggerWelcomeReplay };
 
 export function WelcomeAnimation({
   active,
@@ -65,62 +25,92 @@ export function WelcomeAnimation({
   active: boolean;
   onComplete: () => void;
 }) {
-  const { locale, dict } = useApp();
+  const { locale, setLocale, dict } = useApp();
   const [stepIndex, setStepIndex] = useState(0);
   const [exiting, setExiting] = useState(false);
 
-  const finish = useCallback(
-    (fast = false) => {
-      setExiting((alreadyExiting) => {
-        if (alreadyExiting) return true;
-        try {
-          window.sessionStorage.setItem(WELCOME_SESSION_KEY, '1');
-        } catch {
-          // Ignore storage quota / privacy mode blocks
-        }
-        setTimeout(() => {
-          onComplete();
-        }, fast ? 220 : 450);
-        return true;
-      });
-    },
-    [onComplete],
-  );
+  const completedRef = useRef(false);
+  const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Reset state whenever activated
+  const screens = useMemo(() => buildWelcomeSequenceScreens(dict), [dict]);
+  const totalScreens = screens.length;
+  const activeScreen = screens[stepIndex] ?? screens[totalScreens - 1];
+  const isFinalScreen = stepIndex >= totalScreens - 1;
+
+  const fontClass =
+    locale === 'gu' ? 'font-gu' : locale === 'hi' ? 'font-hi' : '';
+
+  const finish = useCallback(() => {
+    if (completedRef.current) return;
+    completedRef.current = true;
+    markWelcomeCompletedThisSession();
+
+    if (typeof document !== 'undefined') {
+      delete document.documentElement.dataset.bcWelcomePending;
+    }
+
+    setExiting(true);
+    const exitDelay = prefersReducedMotion() ? 0 : 420;
+    if (exitTimerRef.current) {
+      clearTimeout(exitTimerRef.current);
+    }
+    exitTimerRef.current = setTimeout(() => {
+      notifyWelcomeStateChange(false);
+      onComplete();
+    }, exitDelay);
+  }, [onComplete]);
+
+  // Reset sequence state whenever activated cleanly
   useEffect(() => {
     if (!active) return;
+    completedRef.current = false;
     setStepIndex(0);
     setExiting(false);
+    notifyWelcomeStateChange(true);
+
+    if (typeof document !== 'undefined') {
+      delete document.documentElement.dataset.bcWelcomePending;
+    }
+
+    const prevOverflow =
+      typeof document !== 'undefined' ? document.body.style.overflow : '';
+    if (typeof document !== 'undefined') {
+      document.body.style.overflow = 'hidden';
+    }
+
+    return () => {
+      if (typeof document !== 'undefined') {
+        document.body.style.overflow = prevOverflow;
+      }
+      if (exitTimerRef.current) {
+        clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+    };
   }, [active]);
 
-  // Sequential step playback
+  // Sequential screen progression; waits until final screen duration completes before redirecting
   useEffect(() => {
     if (!active || exiting) return;
 
-    const current = WELCOME_STEPS[stepIndex];
-    if (!current) {
-      finish(false);
-      return;
-    }
-
+    const currentDuration = screens[stepIndex]?.durationMs ?? 2000;
     const timer = setTimeout(() => {
-      if (stepIndex < WELCOME_STEPS.length - 1) {
+      if (stepIndex < totalScreens - 1) {
         setStepIndex((idx) => idx + 1);
       } else {
-        finish(false);
+        finish();
       }
-    }, current.durationMs);
+    }, currentDuration);
 
     return () => clearTimeout(timer);
-  }, [active, exiting, stepIndex, finish]);
+  }, [active, exiting, stepIndex, totalScreens, screens, finish]);
 
-  // Allow Escape key to skip
+  // Allow Escape key (and Android back-button Escape dispatch) to skip intro cleanly
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        finish(true);
+        finish();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -129,101 +119,170 @@ export function WelcomeAnimation({
 
   if (!active) return null;
 
-  const step = WELCOME_STEPS[stepIndex] || WELCOME_STEPS[WELCOME_STEPS.length - 1];
+  const progressPercent = Math.round(((stepIndex + 1) / totalScreens) * 100);
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Babar Community Welcome Introduction"
+      aria-labelledby="bc-welcome-heading"
+      data-testid="welcome-intro-overlay"
+      data-locale={locale}
+      data-step-index={stepIndex}
       className={clsx(
-        'fixed inset-0 z-[95] flex flex-col items-center justify-center bg-[#111D35] bg-[radial-gradient(ellipse_at_center,#172744_0%,#111D35_74%)] text-white px-6 select-none transition-opacity ease-out',
-        exiting ? 'opacity-0 pointer-events-none duration-450' : 'opacity-100 duration-300',
+        'bc-welcome-backdrop fixed inset-0 z-[10050] flex min-h-[100dvh] flex-col justify-between overflow-hidden bg-[#101D38] text-white select-none transition-all duration-400 ease-out',
+        exiting
+          ? 'opacity-0 scale-[1.015] pointer-events-none'
+          : 'opacity-100 scale-100',
+        fontClass,
       )}
     >
-      {/* Top Bar: Subtle wordmark + Skip control */}
-      <div className="absolute top-0 inset-x-0 px-5 sm:px-8 py-5 flex items-center justify-between">
-        <span className="text-xs sm:text-sm font-semibold tracking-[0.22em] uppercase text-[#D6AA48]/90">
-          Babar Samaj
-        </span>
-        <button
-          type="button"
-          onClick={() => finish(true)}
-          className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/5 hover:bg-white/10 hover:border-[#D6AA48]/60 px-4 py-1.5 text-xs sm:text-sm font-medium text-white/90 hover:text-white transition-colors cursor-pointer"
-        >
-          <span>{dict.welcomeIntro.skip}</span>
-          <ArrowRight className="h-3.5 w-3.5 text-[#D6AA48]" />
-        </button>
-      </div>
-
-      {/* Main Typographic Motion Stage */}
-      <div className="w-full max-w-4xl mx-auto text-center px-2 flex flex-col items-center">
-        <div className="mb-7 sm:mb-9">
-          <BrandLogo variant="welcome" priority />
-        </div>
-        {step.isFinale ? (
-          <div key={step.id} className="bc-welcome-finale space-y-5">
-            <div className="mx-auto h-px w-16 bg-gradient-to-r from-transparent via-[#D6AA48] to-transparent" />
-            <h1 className="font-gu text-3xl sm:text-5xl md:text-6xl font-bold tracking-tight text-white leading-[1.32] drop-shadow-[0_4px_24px_rgba(0,0,0,0.35)]">
-              {step.text}
-            </h1>
-            <p className="font-gu text-lg sm:text-2xl md:text-[26px] font-medium text-[#D6AA48] leading-relaxed">
-              એક સમાજ, એક પરિવાર, એક ડિજિટલ પ્લેટફોર્મ.
-            </p>
-            {locale !== 'gu' && (
-              <p className="text-xs sm:text-sm text-white/65 tracking-wide pt-1">
-                {locale === 'hi'
-                  ? dict.welcomeIntro.localizedCaptionHi
-                  : dict.welcomeIntro.localizedCaptionEn}
-              </p>
-            )}
-          </div>
-        ) : step.isBrandIntro ? (
-          <div
-            key={step.id}
-            style={{ '--step-duration': `${step.durationMs}ms` } as React.CSSProperties}
-            className="bc-welcome-step"
-          >
-            <h2 className="text-3xl sm:text-5xl md:text-6xl font-bold tracking-tight text-white">
-              <span className="block text-xs sm:text-sm font-semibold uppercase tracking-[0.28em] text-[#D6AA48] mb-3">
-                {'Welcome to '}
-              </span>
-              Babar Community
-            </h2>
-          </div>
-        ) : (
-          <div
-            key={step.id}
-            style={{ '--step-duration': `${step.durationMs}ms` } as React.CSSProperties}
-            className={clsx(
-              'bc-welcome-step text-4xl sm:text-6xl md:text-7xl font-semibold tracking-tight text-white leading-tight',
-              step.fontClass,
-            )}
-          >
-            {step.text}
-          </div>
-        )}
-      </div>
-
-      {/* Minimal Progress Indicator Dots */}
+      {/* Subtle Branded Radial Canvas & Ambient Motion Layer */}
       <div
         aria-hidden="true"
-        className="absolute bottom-8 inset-x-0 flex items-center justify-center gap-2"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
       >
-        {WELCOME_STEPS.map((s, idx) => (
-          <span
-            key={s.id}
-            className={clsx(
-              'h-1.5 rounded-full transition-all duration-300',
-              idx === stepIndex
-                ? 'w-7 bg-[#D6AA48]'
-                : idx < stepIndex
-                  ? 'w-2.5 bg-[#D6AA48]/50'
-                  : 'w-2 bg-white/20',
-            )}
-          />
-        ))}
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_30%,#1A2D54_0%,#101D38_64%,#0A1326_100%)]" />
+        <div className="bc-welcome-orb-a absolute -top-24 -left-20 h-72 w-72 sm:h-96 sm:w-96 rounded-full bg-[radial-gradient(circle,rgba(214,173,75,0.28)_0%,rgba(214,173,75,0)_70%)] blur-2xl" />
+        <div className="bc-welcome-orb-b absolute -bottom-28 -right-20 h-80 w-80 sm:h-[26rem] sm:w-[26rem] rounded-full bg-[radial-gradient(circle,rgba(214,173,75,0.24)_0%,rgba(214,173,75,0)_72%)] blur-2xl" />
+        <div className="bc-welcome-ring absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-[22rem] w-[22rem] sm:h-[32rem] sm:w-[32rem] rounded-full border border-[#D6AD4B]/15" />
+        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-[28rem] w-[28rem] sm:h-[40rem] sm:w-[40rem] rounded-full border border-white/[0.05]" />
       </div>
+
+      {/* Top Bar: Brand pill, optional language switcher (preserves user choice), and Skip Intro */}
+      <header className="relative z-10 flex flex-wrap items-center justify-between gap-2 px-4 pt-4 pb-2 sm:px-8 sm:pt-6">
+        <span className="inline-flex items-center gap-2 rounded-full border border-[#D6AD4B]/35 bg-white/[0.04] px-3 py-1 text-[11px] sm:text-xs font-semibold tracking-[0.14em] uppercase text-[#D6AD4B]">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#D6AD4B]" aria-hidden="true" />
+          BABAR COMMUNITY
+        </span>
+
+        <div className="flex items-center gap-2">
+          <div
+            role="group"
+            aria-label="Welcome language switcher"
+            className="inline-flex items-center rounded-full border border-white/15 bg-white/[0.05] p-0.5"
+          >
+            {SUPPORTED_LOCALES.map((loc: SupportedLocale) => (
+              <button
+                key={loc}
+                type="button"
+                onClick={() => setLocale(loc)}
+                data-testid={`welcome-lang-${loc}`}
+                aria-pressed={locale === loc}
+                className={clsx(
+                  'rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer',
+                  locale === loc
+                    ? 'bg-[#D6AD4B] text-[#101D38]'
+                    : 'text-white/80 hover:text-white',
+                )}
+              >
+                {LOCALE_LABELS[loc].native}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={finish}
+            data-testid="welcome-skip-button"
+            aria-label={dict.welcomeIntro.skip}
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/[0.08] hover:bg-white/[0.16] hover:border-[#D6AD4B]/80 px-3.5 sm:px-4 py-1.5 text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer"
+          >
+            <span>{dict.welcomeIntro.skip}</span>
+            <ArrowRight className="h-3.5 w-3.5 text-[#D6AD4B]" aria-hidden="true" />
+          </button>
+        </div>
+      </header>
+
+      {/* Center Stage: Official Logo + Sequential Animated Screen Message */}
+      <main className="relative z-10 mx-auto flex w-full max-w-3xl flex-1 flex-col items-center justify-center px-5 sm:px-8 py-6 text-center">
+        <div className="bc-welcome-logo-in relative mb-5 sm:mb-7">
+          <div
+            aria-hidden="true"
+            className="absolute -inset-3 rounded-3xl bg-[radial-gradient(circle,rgba(214,173,75,0.32)_0%,rgba(214,173,75,0)_72%)] blur-md"
+          />
+          <div className="relative">
+            <BrandLogo
+              variant="welcome"
+              priority
+              className="!border-2 !border-[#D6AD4B] !bg-white !px-4 !py-2.5 sm:!px-5 sm:!py-3 shadow-[0_18px_50px_-14px_rgba(214,173,75,0.45)]"
+            />
+          </div>
+        </div>
+
+        <p className="bc-welcome-fade-1 text-xs sm:text-sm font-bold uppercase tracking-[0.24em] text-[#D6AD4B]">
+          {dict.welcomeIntro.brandTitle}
+        </p>
+
+        <div
+          aria-hidden="true"
+          className="bc-welcome-fade-1 my-4 h-px w-20 bg-gradient-to-r from-transparent via-[#D6AD4B] to-transparent"
+        />
+
+        {/* Sequential Animated Screen Message */}
+        <div
+          key={`${locale}-${activeScreen.index}`}
+          data-testid={`welcome-screen-${activeScreen.index + 1}`}
+          className="bc-welcome-screen-reveal min-h-[140px] sm:min-h-[168px] flex flex-col items-center justify-center space-y-3 sm:space-y-4 max-w-2xl"
+        >
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#D6AD4B]/40 bg-[#D6AD4B]/10 px-3.5 py-1 text-[11px] sm:text-xs font-bold uppercase tracking-[0.18em] text-[#D6AD4B]">
+            <span>{String(activeScreen.index + 1).padStart(2, '0')}</span>
+            <span aria-hidden="true">•</span>
+            <span>{activeScreen.label}</span>
+          </span>
+
+          <h1
+            id="bc-welcome-heading"
+            className={clsx(
+              'font-extrabold tracking-tight text-white drop-shadow-[0_4px_24px_rgba(0,0,0,0.35)]',
+              activeScreen.index === 2
+                ? 'text-xl sm:text-3xl md:text-4xl leading-[1.35]'
+                : 'text-2xl sm:text-4xl md:text-5xl leading-[1.25]',
+            )}
+          >
+            {activeScreen.message}
+          </h1>
+
+          {isFinalScreen && (
+            <p className="text-xs sm:text-sm font-medium text-[#D6AD4B]/90 pt-1">
+              {dict.welcomeIntro.autoRedirectNote}
+            </p>
+          )}
+        </div>
+      </main>
+
+      {/* Bottom Progress Indicator */}
+      <footer className="relative z-10 px-6 pb-6 sm:pb-8 pt-2 flex flex-col items-center gap-3 pb-safe-bottom">
+        <div
+          className="w-44 sm:w-56 h-1 rounded-full bg-white/15 overflow-hidden"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progressPercent}
+          aria-label={`${dict.welcomeIntro.stepOf} ${stepIndex + 1} / ${totalScreens}`}
+        >
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-[#D6AD4B] via-[#f1cf7c] to-[#D6AD4B] transition-all duration-500 ease-out"
+            style={{ width: `${progressPercent}%` }}
+          />
+        </div>
+
+        <div className="flex items-center justify-center gap-2" aria-hidden="true">
+          {screens.map((s, idx) => (
+            <span
+              key={s.index}
+              className={clsx(
+                'h-1.5 rounded-full transition-all duration-300',
+                idx === stepIndex
+                  ? 'w-7 bg-[#D6AD4B]'
+                  : idx < stepIndex
+                    ? 'w-2.5 bg-[#D6AD4B]/60'
+                    : 'w-2 bg-white/25',
+              )}
+            />
+          ))}
+        </div>
+      </footer>
     </div>
   );
 }

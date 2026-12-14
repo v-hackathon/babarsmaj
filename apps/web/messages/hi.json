@@ -400,6 +400,17 @@
     "settingsTitle": "स्वागत अनुभव",
     "settingsDesc": "बाबर समाज का बहुभाषी स्वागत परिचय फिर से देखें।",
     "localizedCaptionEn": "Heartfelt welcome to Babar Community",
-    "localizedCaptionHi": "बाबर समाज में आपका हार्दिक स्वागत है"
+    "localizedCaptionHi": "बाबर समाज में आपका हार्दिक स्वागत है",
+    "brandTitle": "बाबर समाज",
+    "stepOf": "चरण",
+    "autoRedirectNote": "बाबर समाज होमपेज पर जा रहे हैं...",
+    "step1Label": "स्वागत है",
+    "step1Message": "बाबर समाज में आपका हार्दिक स्वागत है",
+    "step2Label": "हमारा उद्देश्य",
+    "step2Message": "अपने समाज को जोड़ें, उज्ज्वल भविष्य बनाएं।",
+    "step3Label": "हमारी सेवाएं",
+    "step3Message": "सदस्य, नौकरियां, वैवाहिक सेवाएं, छात्रवृत्ति, कल्याण योजनाएं और सामुदायिक कार्यक्रम जानें।",
+    "step4Label": "हमारा मिशन",
+    "step4Message": "साथ मिलकर आगे बढ़ें, साथ मिलकर जुड़ें।"
   }
 }

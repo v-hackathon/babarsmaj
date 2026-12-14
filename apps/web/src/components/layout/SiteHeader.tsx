@@ -7,11 +7,13 @@ import {
   Bell,
   ChevronDown,
   LogOut,
+  Play,
   Settings,
   ShieldCheck,
   User,
   UserCircle,
 } from 'lucide-react';
+import { triggerWelcomeReplay } from '@/components/loading/welcome-session';
 import { useQuery } from '@tanstack/react-query';
 import { CmsNavigationConfig } from '@babar/shared-types';
 import { apiFetch } from '@/lib/api';
@@ -430,6 +432,17 @@ export function SiteHeader({
                           <Settings className="h-3.5 w-3.5 text-[#D6AA48]" />
                           {dict.portal.security}
                         </Link>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAccountOpen(false);
+                            triggerWelcomeReplay();
+                          }}
+                          className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-[#17243A] hover:bg-[#F7F6F2] cursor-pointer text-left"
+                        >
+                          <Play className="h-3.5 w-3.5 text-[#D6AA48]" />
+                          {dict.welcomeIntro.replay}
+                        </button>
                         <button
                           type="button"
                           onClick={() => {

@@ -10,6 +10,11 @@ import React, {
   useState,
 } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import {
+  hasCompletedWelcomeThisSession,
+  shouldAutoShowWelcomeForPath,
+  WELCOME_STATE_EVENT,
+} from '@/components/loading/welcome-session';
 
 export type AppRuntimeMode = 'app' | 'website';
 
@@ -234,6 +239,31 @@ export function AppModeProvider({
   const [isSecureContextForInstall, setIsSecureContextForInstall] = useState(true);
   const [popupOpen, setPopupOpen] = useState(false);
   const [installGuideOnly, setInstallGuideOnly] = useState(false);
+  const [welcomeCompleted, setWelcomeCompleted] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    return !shouldAutoShowWelcomeForPath(window.location.pathname) || hasCompletedWelcomeThisSession();
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sync = () => {
+      setWelcomeCompleted(
+        !shouldAutoShowWelcomeForPath(pathname) || hasCompletedWelcomeThisSession(),
+      );
+    };
+    sync();
+    const onWelcomeState = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ active?: boolean }>).detail;
+      if (detail?.active) {
+        setWelcomeCompleted(false);
+        setPopupOpen(false);
+      } else {
+        setWelcomeCompleted(hasCompletedWelcomeThisSession() || !shouldAutoShowWelcomeForPath(pathname));
+      }
+    };
+    window.addEventListener(WELCOME_STATE_EVENT, onWelcomeState);
+    return () => window.removeEventListener(WELCOME_STATE_EVENT, onWelcomeState);
+  }, [pathname]);
 
   const autoTriggeredThisSessionRef = useRef(false);
   const autoPopupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -398,6 +428,7 @@ export function AppModeProvider({
     ) {
       return;
     }
+    if (!welcomeCompleted) return;
     if (autoTriggeredThisSessionRef.current) return;
     if (!ELIGIBLE_POPUP_PATHS.has(pathname)) return;
 
@@ -417,7 +448,8 @@ export function AppModeProvider({
     if (!shouldAutoShow) return;
 
     const timer = setTimeout(() => {
-      if (autoTriggeredThisSessionRef.current) return;
+      if (!welcomeCompleted) return;
+    if (autoTriggeredThisSessionRef.current) return;
       try {
         const dismissedNow = window.localStorage.getItem(DISMISS_STORAGE_KEY);
         if (dismissedNow) return;
@@ -434,7 +466,7 @@ export function AppModeProvider({
       clearTimeout(timer);
       if (autoPopupTimerRef.current === timer) autoPopupTimerRef.current = null;
     };
-  }, [runtime.experience, isInstalled, pathname, deferredPrompt, platform]);
+  }, [runtime.experience, isInstalled, pathname, deferredPrompt, platform, welcomeCompleted]);
 
   const dismissPopup = useCallback(() => {
     if (autoPopupTimerRef.current) {

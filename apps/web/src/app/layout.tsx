@@ -99,6 +99,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       className={`${notoSans.variable} ${notoGujarati.variable} ${notoDevanagari.variable}`}
     >
       <body className="min-h-screen flex flex-col bg-[#F7F6F1] text-[#17243A] font-sans">
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{if(window.location.pathname==='/'&&window.sessionStorage.getItem('bc_welcome_tab_shown')!=='1'){document.documentElement.dataset.bcWelcomePending='1';}}catch(e){}",
+          }}
+        />
         <AppProviders initialLocale={initialLocale}>{children}</AppProviders>
       </body>
     </html>
