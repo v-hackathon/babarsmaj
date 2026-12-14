@@ -148,7 +148,7 @@ describe('Auth Settings, Google OAuth & Complete CMS Unit Tests', () => {
     expect(badState.authenticated).toBe(false);
     if (!badState.authenticated) expect(badState.errorCode).toBe('invalid_state');
 
-    // 3. Valid state + existing email account linking
+    // 3. Valid state + unlinked existing email requires explicit verification (no silent link)
     const redirect = await authSvc.buildGoogleAuthRedirect({ intent: 'login', returnTo: '/dashboard' });
     expect(redirect.ok).toBe(true);
     if (!redirect.ok) return;
@@ -163,6 +163,12 @@ describe('Auth Settings, Google OAuth & Complete CMS Unit Tests', () => {
         fullName: 'Test Member',
       } satisfies VerifiedGoogleIdentity);
 
+    prisma.oAuthPendingLink = {
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      create: jest.fn().mockResolvedValue({ id: 'link-1' }),
+    };
+    prisma.$transaction = jest.fn(async (cb: any) => cb(prisma));
+
     prisma.user.findFirst.mockResolvedValueOnce({
       id: 'u1',
       email: 'member@test.com',
@@ -170,19 +176,35 @@ describe('Auth Settings, Google OAuth & Complete CMS Unit Tests', () => {
       isActive: true,
       deletedAt: null,
       emailVerifiedAt: null,
+      userRoles: [{ role: { code: 'MEMBER' } }],
     });
 
+    const linkRequired = await authSvc.handleGoogleCallback(
+      { code: 'valid-code', state: stateParam, stateCookie: redirect.stateNonce },
+      {},
+    );
+    expect(linkRequired.authenticated).toBe(false);
+    if (!linkRequired.authenticated) {
+      expect(linkRequired.errorCode).toBe('oauth_link_required');
+      expect(linkRequired.redirectTo).toContain('/login?oauth_link=');
+    }
+    expect(prisma.user.update).not.toHaveBeenCalled();
+
+    // 3b. Already-linked user signs in cleanly
+    prisma.user.findFirst.mockResolvedValueOnce({
+      id: 'u1',
+      email: 'member@test.com',
+      googleId: 'google-sub-123',
+      isActive: true,
+      deletedAt: null,
+      emailVerifiedAt: new Date(),
+      userRoles: [{ role: { code: 'MEMBER' } }],
+    });
     const linkedLogin = await authSvc.handleGoogleCallback(
       { code: 'valid-code', state: stateParam, stateCookie: redirect.stateNonce },
       {},
     );
     expect(linkedLogin.authenticated).toBe(true);
-    expect(prisma.user.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: 'u1' },
-        data: expect.objectContaining({ googleId: 'google-sub-123', emailVerified: true }),
-      }),
-    );
 
     // 4. New user when publicRegistrationEnabled=false is blocked cleanly
     prisma.user.findFirst.mockResolvedValueOnce(null);

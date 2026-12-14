@@ -14,12 +14,39 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
-import { AuthUserSummary, PagePermissionMatrix, PERMISSIONS } from '@babar/shared-types';
+import {
+  AuthUserSummary,
+  PagePermissionMatrix,
+  PERMISSIONS,
+  RoleCode,
+} from '@babar/shared-types';
 import {
   CurrentUser,
   Public,
   RequirePermissions,
+  Roles,
 } from '../common/decorators/auth.decorators';
+
+const ADMIN_PORTAL_ROLES = [
+  RoleCode.SUPER_ADMIN,
+  RoleCode.MAIN_ADMIN,
+  RoleCode.STATE_ADMIN,
+  RoleCode.CITY_ADMIN,
+  RoleCode.ASSISTANT_CITY_ADMIN,
+  RoleCode.CITY_DEPARTMENT_MANAGER,
+  RoleCode.CITY_STAFF,
+  RoleCode.ADMIN,
+  RoleCode.CEO,
+  RoleCode.MANAGER,
+  RoleCode.DEPARTMENT_ADMIN,
+  RoleCode.DEPARTMENT_STAFF,
+  RoleCode.MATRIMONIAL_ADMIN,
+  RoleCode.EDUCATION_ADMIN,
+  RoleCode.EVENT_ADMIN,
+  RoleCode.WELFARE_ADMIN,
+  RoleCode.FINANCE_ADMIN,
+  RoleCode.MODERATOR,
+];
 import {
   CreateWebsiteAdminInput,
   ReplaceWebsiteAdminInput,
@@ -194,6 +221,16 @@ export class WebsiteAdminController {
   @Post('admin/website-admins/:id/security/revoke-sessions')
   revokeSessions(@CurrentUser() actor: AuthUserSummary, @Param('id') id: string) {
     return this.websiteAdminService.revokeAdminSessions(actor, id);
+  }
+
+  @ApiBearerAuth()
+  @Roles(...ADMIN_PORTAL_ROLES)
+  @Post('admin/onboarding/complete')
+  completeOnboarding(
+    @CurrentUser() actor: AuthUserSummary,
+    @Body() body: unknown,
+  ) {
+    return this.websiteAdminService.completeAdminOnboarding(actor, body);
   }
 
   @ApiBearerAuth()

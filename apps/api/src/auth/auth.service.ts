@@ -2,11 +2,15 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { OAuth2Client } from 'google-auth-library';
 import { CityDepartmentCode, OtpPurpose, VerificationStatus, LocaleCode as PrismaLocale } from '@prisma/client';
 import * as argon2 from 'argon2';
 import * as crypto from 'crypto';
@@ -26,6 +30,7 @@ import {
 } from '@babar/shared-types';
 import {
   changePasswordSchema,
+  confirmGoogleLinkSchema,
   loginPasswordSchema,
   registerSchema,
   requestOtpSchema,
@@ -41,8 +46,12 @@ export interface VerifiedGoogleIdentity {
   picture?: string | null;
 }
 
+const ALLOWED_GOOGLE_ID_TOKEN_ALGS = new Set(['RS256', 'ES256']);
+
 @Injectable()
 export class AuthService {
+  private readonly googleOAuthClients = new Map<string, OAuth2Client>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
@@ -52,6 +61,22 @@ export class AuthService {
     private readonly cityRouting: CityRoutingService,
     private readonly authSettings: AuthSettingsService,
   ) {}
+
+  private getGoogleOAuthClient(clientId: string): OAuth2Client {
+    let client = this.googleOAuthClients.get(clientId);
+    if (!client) {
+      client = new OAuth2Client(clientId);
+      this.googleOAuthClients.set(clientId, client);
+    }
+    return client;
+  }
+
+  private maskEmailHint(email: string): string {
+    const [local = '', domain = ''] = email.split('@');
+    if (!domain) return '***';
+    const shown = local.slice(0, Math.min(2, local.length));
+    return `${shown}${'*'.repeat(Math.max(local.length - shown.length, 3))}@${domain}`;
+  }
 
   private hashToken(raw: string): string {
     return crypto.createHash('sha256').update(raw).digest('hex');
@@ -239,26 +264,81 @@ export class AuthService {
     email: string,
     purpose: OtpPurpose,
     locale: LocaleCode,
+    options?: { enforceCooldown?: boolean },
   ): Promise<void> {
     const code = this.generateOtpCode();
-    const expiryMinutes = Number(this.configService.get<string>('OTP_EXPIRY_MINUTES') || 10);
-    const maxAttempts = Number(this.configService.get<string>('OTP_MAX_ATTEMPTS') || 5);
+    const expiryMinutes = Math.max(
+      Number(this.configService.get<string>('OTP_EXPIRY_MINUTES') || 10),
+      1,
+    );
+    const maxAttempts = Math.max(
+      Number(this.configService.get<string>('OTP_MAX_ATTEMPTS') || 5),
+      1,
+    );
+    const cooldownSeconds = Math.max(
+      Number(this.configService.get<string>('OTP_RESEND_COOLDOWN_SECONDS') || 60),
+      0,
+    );
+    const enforceCooldown = options?.enforceCooldown !== false && cooldownSeconds > 0;
+    const now = new Date();
+    const codeHash = this.hashToken(code);
+    const expiresAt = new Date(now.getTime() + expiryMinutes * 60 * 1000);
 
-    await this.prisma.emailVerification.updateMany({
-      where: { userId, purpose, consumedAt: null },
-      data: { consumedAt: new Date() },
-    });
+    const applyOtpTransaction = async (tx: any) => {
+      // Per-(userId, purpose) advisory lock prevents concurrent requests bypassing resend cooldown
+      if (typeof tx.$executeRaw === 'function') {
+        const lockKey = `${userId}:${purpose}`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+      }
 
-    await this.prisma.emailVerification.create({
-      data: {
-        userId,
-        email,
-        purpose,
-        codeHash: this.hashToken(code),
-        maxAttempts,
-        expiresAt: new Date(Date.now() + expiryMinutes * 60 * 1000),
-      },
-    });
+      if (enforceCooldown && typeof tx.emailVerification?.findFirst === 'function') {
+        const recent = await tx.emailVerification.findFirst({
+          where: { userId, purpose },
+          orderBy: { createdAt: 'desc' },
+          select: { id: true, createdAt: true },
+        });
+        if (recent?.createdAt) {
+          const elapsedMs = now.getTime() - new Date(recent.createdAt).getTime();
+          const cooldownMs = cooldownSeconds * 1000;
+          if (elapsedMs < cooldownMs) {
+            const retryAfterSeconds = Math.max(
+              Math.ceil((cooldownMs - elapsedMs) / 1000),
+              1,
+            );
+            throw new HttpException(
+              {
+                message: `Please wait ${retryAfterSeconds} seconds before requesting another verification code.`,
+                errorCode: 'OTP_RESEND_COOLDOWN',
+                retryAfterSeconds,
+              },
+              HttpStatus.TOO_MANY_REQUESTS,
+            );
+          }
+        }
+      }
+
+      await tx.emailVerification.updateMany({
+        where: { userId, purpose, consumedAt: null },
+        data: { consumedAt: now },
+      });
+
+      await tx.emailVerification.create({
+        data: {
+          userId,
+          email,
+          purpose,
+          codeHash,
+          maxAttempts,
+          expiresAt,
+        },
+      });
+    };
+
+    if (typeof this.prisma.$transaction === 'function') {
+      await this.prisma.$transaction(async (tx) => applyOtpTransaction(tx));
+    } else {
+      await applyOtpTransaction(this.prisma);
+    }
 
     await this.mailService.sendOtpEmail(email, code, locale, purpose);
   }
@@ -315,7 +395,7 @@ export class AuthService {
         errors: parsed.error.flatten().fieldErrors,
       });
     }
-    const { email, code } = parsed.data;
+    const { email, code, appTarget } = parsed.data;
     const authCfg = await this.authSettings.getConfig(true);
     if (!authCfg.loginEnabled) {
       throw new ForbiddenException({
@@ -358,6 +438,13 @@ export class AuthService {
         data: { attempts: { increment: 1 } },
       });
       throw new UnauthorizedException('Invalid verification code.');
+    }
+
+    if (appTarget === 'admin') {
+      const preCheckSummary = await this.buildUserSummary(user.id);
+      if (!preCheckSummary.onboarding?.isAdminPortalUser) {
+        throw new ForbiddenException('Your account is not authorized to access the Admin App.');
+      }
     }
 
     await this.prisma.$transaction(async (tx) => {
@@ -418,7 +505,7 @@ export class AuthService {
         errors: parsed.error.flatten().fieldErrors,
       });
     }
-    const { email, password, rememberMe } = parsed.data;
+    const { email, password, rememberMe, appTarget } = parsed.data;
 
     const user = await this.prisma.user.findFirst({
       where: { email, deletedAt: null },
@@ -453,6 +540,11 @@ export class AuthService {
       throw new UnauthorizedException(authCfg.invalidCredentialsMessage);
     }
 
+    const summary = await this.buildUserSummary(user.id);
+    if (appTarget === 'admin' && !summary.onboarding?.isAdminPortalUser) {
+      throw new ForbiddenException('Your account is not authorized to access the Admin App.');
+    }
+
     await this.prisma.user.update({
       where: { id: user.id },
       data: {
@@ -463,7 +555,6 @@ export class AuthService {
     });
 
     const tokens = await this.createSessionTokens(user.id, meta);
-    const summary = await this.buildUserSummary(user.id);
 
     await this.auditService.log({
       actorId: user.id,
@@ -750,6 +841,7 @@ export class AuthService {
   private signOAuthState(payload: {
     nonce: string;
     intent: 'login' | 'register';
+    appTarget: 'member' | 'admin';
     returnTo: string;
     redirectUri: string;
     iat: number;
@@ -769,6 +861,7 @@ export class AuthService {
   ): {
     nonce: string;
     intent: 'login' | 'register';
+    appTarget: 'member' | 'admin';
     returnTo: string;
     redirectUri?: string;
     iat: number;
@@ -789,6 +882,7 @@ export class AuthService {
       const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as {
         nonce?: string;
         intent?: string;
+        appTarget?: string;
         returnTo?: string;
         redirectUri?: string;
         iat?: number;
@@ -802,13 +896,17 @@ export class AuthService {
       ) {
         return null;
       }
+      const appTarget: 'member' | 'admin' =
+        parsed.appTarget === 'admin' ? 'admin' : 'member';
+      const defaultReturn = appTarget === 'admin' ? '/admin' : '/dashboard';
       const safeReturn =
         typeof parsed.returnTo === 'string' && parsed.returnTo.startsWith('/') && !parsed.returnTo.startsWith('//')
           ? parsed.returnTo
-          : '/dashboard';
+          : defaultReturn;
       return {
         nonce: parsed.nonce,
         intent: parsed.intent === 'register' ? 'register' : 'login',
+        appTarget,
         returnTo: safeReturn,
         redirectUri: parsed.redirectUri,
         iat: parsed.iat,
@@ -827,18 +925,49 @@ export class AuthService {
     return rawUrl.trim().replace(/^(['"])(.*)\1$/, '$2').replace(/\/+$/, '');
   }
 
+  private resolvePostAuthRedirect(
+    summary: AuthUserSummary,
+    requestedReturnTo: string,
+    appTarget: 'member' | 'admin',
+  ): string {
+    if (appTarget === 'admin' || summary.onboarding?.isAdminPortalUser) {
+      if (summary.onboarding?.adminOnboardingRequired) {
+        return '/admin/onboarding';
+      }
+      return requestedReturnTo.startsWith('/admin') ? requestedReturnTo : '/admin';
+    }
+    if (!summary.onboarding?.profileCompleted) {
+      return '/onboarding/profile';
+    }
+    return requestedReturnTo && requestedReturnTo !== '/onboarding/profile'
+      ? requestedReturnTo
+      : '/dashboard';
+  }
+
   async buildGoogleAuthRedirect(params: {
     intent?: 'login' | 'register';
+    appTarget?: 'member' | 'admin';
     returnTo?: string;
   }): Promise<
     | { ok: true; authUrl: string; stateNonce: string }
     | { ok: false; errorCode: string; message: string; redirectTo: string }
   > {
+    const appTarget: 'member' | 'admin' = params.appTarget === 'admin' ? 'admin' : 'member';
     const intent: 'login' | 'register' = params.intent === 'register' ? 'register' : 'login';
     const appUrl = this.getFrontendAppUrl();
-    const fallbackRoute = intent === 'register' ? '/register' : '/login';
+    const fallbackRoute =
+      appTarget === 'admin' ? '/admin/login' : intent === 'register' ? '/register' : '/login';
     const authCfg = await this.authSettings.getConfig(true);
     const env = this.authSettings.getGoogleEnvStatus();
+
+    if (appTarget === 'admin' && intent === 'register') {
+      return {
+        ok: false,
+        errorCode: 'registration_disabled',
+        message: 'Public registration is disabled for Admin App.',
+        redirectTo: `${appUrl}/admin/login?oauth_error=registration_disabled`,
+      };
+    }
 
     if (!authCfg.loginEnabled) {
       return {
@@ -854,7 +983,7 @@ export class AuthService {
         ok: false,
         errorCode: 'google_login_disabled',
         message: 'Google Sign-In is currently disabled by the platform administrator.',
-        redirectTo: `${appUrl}/login?oauth_error=google_login_disabled`,
+        redirectTo: `${appUrl}${fallbackRoute}?oauth_error=google_login_disabled`,
       };
     }
 
@@ -881,13 +1010,15 @@ export class AuthService {
     }
 
     const stateNonce = crypto.randomBytes(24).toString('base64url');
+    const defaultReturn = appTarget === 'admin' ? '/admin' : '/dashboard';
     const safeReturn =
       params.returnTo && params.returnTo.startsWith('/') && !params.returnTo.startsWith('//')
         ? params.returnTo
-        : '/dashboard';
+        : defaultReturn;
     const state = this.signOAuthState({
       nonce: stateNonce,
       intent,
+      appTarget,
       returnTo: safeReturn,
       redirectUri: env.callbackUrl,
       iat: Date.now(),
@@ -907,6 +1038,74 @@ export class AuthService {
       ok: true,
       authUrl: `https://accounts.google.com/o/oauth2/v2/auth?${query.toString()}`,
       stateNonce,
+    };
+  }
+
+  protected async verifyGoogleIdToken(
+    idToken: string,
+    clientId: string,
+  ): Promise<VerifiedGoogleIdentity> {
+    const parts = idToken.split('.');
+    if (parts.length !== 3) {
+      throw new UnauthorizedException('Malformed Google ID token.');
+    }
+
+    let header: { alg?: string; kid?: string };
+    try {
+      header = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8')) as {
+        alg?: string;
+        kid?: string;
+      };
+    } catch {
+      throw new UnauthorizedException('Invalid Google ID token header.');
+    }
+
+    if (!header.alg || !ALLOWED_GOOGLE_ID_TOKEN_ALGS.has(header.alg) || !header.kid) {
+      throw new UnauthorizedException('Google ID token failed algorithm or key identifier validation.');
+    }
+
+    const client = this.getGoogleOAuthClient(clientId);
+    let ticket;
+    try {
+      ticket = await client.verifyIdToken({
+        idToken,
+        audience: clientId,
+      });
+    } catch {
+      throw new UnauthorizedException('Google ID token signature or key verification failed.');
+    }
+
+    const claims = ticket.getPayload();
+    if (!claims) {
+      throw new UnauthorizedException('Google ID token payload missing.');
+    }
+
+    const validIssuer =
+      claims.iss === 'accounts.google.com' || claims.iss === 'https://accounts.google.com';
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const notBefore = (claims as { nbf?: number }).nbf;
+    if (
+      !validIssuer ||
+      claims.aud !== clientId ||
+      typeof claims.exp !== 'number' ||
+      claims.exp <= nowSeconds ||
+      (typeof notBefore === 'number' && notBefore > nowSeconds + 60) ||
+      !claims.sub ||
+      !claims.email
+    ) {
+      throw new UnauthorizedException('Google ID token failed issuer, audience, or expiry validation.');
+    }
+
+    if (claims.email_verified !== true) {
+      throw new ForbiddenException('Google account email address is not verified.');
+    }
+
+    return {
+      sub: claims.sub,
+      email: claims.email.trim().toLowerCase(),
+      emailVerified: true,
+      fullName: (claims.name || claims.email.split('@')[0] || 'Community Member').trim(),
+      picture: claims.picture || null,
     };
   }
 
@@ -950,42 +1149,7 @@ export class AuthService {
       throw new UnauthorizedException('Google identity token missing from OAuth response.');
     }
 
-    const infoRes = await fetch(
-      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(tokenJson.id_token)}`,
-    );
-    if (!infoRes.ok) {
-      throw new UnauthorizedException('Failed to verify Google ID token.');
-    }
-
-    const claims = (await infoRes.json()) as {
-      sub?: string;
-      aud?: string;
-      iss?: string;
-      email?: string;
-      email_verified?: string | boolean;
-      name?: string;
-      picture?: string;
-    };
-
-    const validIssuer =
-      claims.iss === 'accounts.google.com' || claims.iss === 'https://accounts.google.com';
-    if (!validIssuer || claims.aud !== env.clientId || !claims.sub || !claims.email) {
-      throw new UnauthorizedException('Google ID token failed issuer or audience validation.');
-    }
-
-    const emailVerified =
-      claims.email_verified === true || claims.email_verified === 'true';
-    if (!emailVerified) {
-      throw new ForbiddenException('Google account email address is not verified.');
-    }
-
-    return {
-      sub: claims.sub,
-      email: claims.email.trim().toLowerCase(),
-      emailVerified: true,
-      fullName: (claims.name || claims.email.split('@')[0] || 'Community Member').trim(),
-      picture: claims.picture || null,
-    };
+    return this.verifyGoogleIdToken(tokenJson.id_token, env.clientId);
   }
 
   async handleGoogleCallback(
@@ -1017,7 +1181,14 @@ export class AuthService {
     const allowedCallbacks =
       (env as { allowedCallbackUrls?: string[] }).allowedCallbackUrls || [env.callbackUrl];
     const verifiedState = this.verifyOAuthStateToken(params.state, params.stateCookie, allowedCallbacks);
-    const errorRoute = verifiedState?.intent === 'register' ? '/register' : '/login';
+    const appTarget: 'member' | 'admin' = verifiedState?.appTarget === 'admin' ? 'admin' : 'member';
+    const baseLoginRoute = appTarget === 'admin' ? '/admin/login' : '/login';
+    const errorRoute =
+      appTarget === 'admin'
+        ? '/admin/login'
+        : verifiedState?.intent === 'register'
+          ? '/register'
+          : '/login';
 
     if (params.error) {
       const code = params.error === 'access_denied' ? 'cancelled' : 'oauth_failed';
@@ -1032,7 +1203,7 @@ export class AuthService {
       return {
         authenticated: false,
         errorCode: 'invalid_state',
-        redirectTo: `${appUrl}/login?oauth_error=invalid_state`,
+        redirectTo: `${appUrl}${baseLoginRoute}?oauth_error=invalid_state`,
       };
     }
 
@@ -1071,7 +1242,7 @@ export class AuthService {
         return {
           authenticated: false,
           errorCode: 'account_deleted',
-          redirectTo: `${appUrl}/login?oauth_error=account_suspended`,
+          redirectTo: `${appUrl}${baseLoginRoute}?oauth_error=account_suspended`,
         };
       }
       if (
@@ -1081,39 +1252,88 @@ export class AuthService {
         return {
           authenticated: false,
           errorCode: 'account_conflict',
-          redirectTo: `${appUrl}/login?oauth_error=account_conflict`,
-        };
-      }
-      const hasSuperAdminRole = (existingByGoogleOrEmail.userRoles || []).some(
-        (ur) => ur.role.code === RoleCode.SUPER_ADMIN,
-      );
-      if (!existingByGoogleOrEmail.googleId && hasSuperAdminRole) {
-        return {
-          authenticated: false,
-          errorCode: 'admin_oauth_requires_explicit_link',
-          redirectTo: `${appUrl}/login?oauth_error=account_conflict`,
+          redirectTo: `${appUrl}${baseLoginRoute}?oauth_error=account_conflict`,
         };
       }
       if (!authCfg.googleLoginEnabled) {
         return {
           authenticated: false,
           errorCode: 'google_login_disabled',
-          redirectTo: `${appUrl}/login?oauth_error=google_login_disabled`,
+          redirectTo: `${appUrl}${baseLoginRoute}?oauth_error=google_login_disabled`,
         };
       }
       if (!existingByGoogleOrEmail.isActive) {
         return {
           authenticated: false,
           errorCode: 'account_suspended',
-          redirectTo: `${appUrl}/login?oauth_error=account_suspended`,
+          redirectTo: `${appUrl}${baseLoginRoute}?oauth_error=account_suspended`,
         };
       }
 
-      const wasLinked = !existingByGoogleOrEmail.googleId;
+      const existingIsAdmin = (existingByGoogleOrEmail.userRoles || []).some(
+        (ur) =>
+          ur.role.code !== RoleCode.MEMBER &&
+          ur.role.code !== RoleCode.VOLUNTEER &&
+          ur.role.code !== RoleCode.EMPLOYER,
+      );
+      if (appTarget === 'admin' && !existingIsAdmin) {
+        return {
+          authenticated: false,
+          errorCode: 'unauthorized_admin_access',
+          redirectTo: `${appUrl}/admin/login?oauth_error=unauthorized_admin_access`,
+        };
+      }
+
+      // Never silently link an unlinked existing account via email match alone.
+      // Issue a hashed, single-use, 10-minute pending-link challenge requiring password or email OTP.
+      if (!existingByGoogleOrEmail.googleId) {
+        const rawLinkToken = crypto.randomBytes(32).toString('base64url');
+        const linkTokenHash = this.hashToken(rawLinkToken);
+        const now = new Date();
+        const expiresAt = new Date(now.getTime() + 10 * 60 * 1000);
+
+        await this.prisma.$transaction(async (tx) => {
+          await tx.oAuthPendingLink.updateMany({
+            where: {
+              userId: existingByGoogleOrEmail.id,
+              provider: 'google',
+              consumedAt: null,
+            },
+            data: { consumedAt: now },
+          });
+          await tx.oAuthPendingLink.create({
+            data: {
+              userId: existingByGoogleOrEmail.id,
+              provider: 'google',
+              providerSubject: identity.sub,
+              providerEmail: normalizedEmail,
+              tokenHash: linkTokenHash,
+              appTarget,
+              returnTo: verifiedState.returnTo,
+              expiresAt,
+            },
+          });
+        });
+
+        await this.auditService.log({
+          actorId: existingByGoogleOrEmail.id,
+          action: 'AUTH_GOOGLE_LINK_CHALLENGE_ISSUED',
+          entityType: 'User',
+          entityId: existingByGoogleOrEmail.id,
+          ipAddress: meta.ipAddress,
+          userAgent: meta.userAgent,
+        });
+
+        return {
+          authenticated: false,
+          errorCode: 'oauth_link_required',
+          redirectTo: `${appUrl}${baseLoginRoute}?oauth_link=${encodeURIComponent(rawLinkToken)}`,
+        };
+      }
+
       await this.prisma.user.update({
         where: { id: existingByGoogleOrEmail.id },
         data: {
-          googleId: existingByGoogleOrEmail.googleId || identity.sub,
           emailVerified: true,
           emailVerifiedAt: existingByGoogleOrEmail.emailVerifiedAt ?? new Date(),
           lastLoginAt: new Date(),
@@ -1127,20 +1347,14 @@ export class AuthService {
 
       await this.auditService.log({
         actorId: existingByGoogleOrEmail.id,
-        action: wasLinked ? 'AUTH_GOOGLE_LINKED_LOGIN' : 'AUTH_GOOGLE_LOGIN',
+        action: 'AUTH_GOOGLE_LOGIN',
         entityType: 'User',
         entityId: existingByGoogleOrEmail.id,
         ipAddress: meta.ipAddress,
         userAgent: meta.userAgent,
       });
 
-      const isAdmin = summary.roles.some((r) => r !== RoleCode.MEMBER && r !== RoleCode.VOLUNTEER && r !== RoleCode.EMPLOYER);
-      const dest =
-        verifiedState.returnTo !== '/dashboard'
-          ? verifiedState.returnTo
-          : isAdmin
-            ? '/admin'
-            : '/dashboard';
+      const dest = this.resolvePostAuthRedirect(summary, verifiedState.returnTo, appTarget);
 
       return {
         authenticated: true,
@@ -1151,12 +1365,16 @@ export class AuthService {
       };
     }
 
-    // New user via Google OAuth: must honor public registration & google registration toggles
-    if (!authCfg.publicRegistrationEnabled || !authCfg.googleRegistrationEnabled) {
+    // Never allow public Google signup through Admin App target
+    if (
+      appTarget === 'admin' ||
+      !authCfg.publicRegistrationEnabled ||
+      !authCfg.googleRegistrationEnabled
+    ) {
       return {
         authenticated: false,
         errorCode: 'registration_disabled',
-        redirectTo: `${appUrl}/register?oauth_error=registration_disabled`,
+        redirectTo: `${appUrl}${appTarget === 'admin' ? '/admin/login' : '/register'}?oauth_error=registration_disabled`,
       };
     }
 
@@ -1184,8 +1402,9 @@ export class AuthService {
           preferredLanguage: PrismaLocale.en,
           emailVerified: true,
           emailVerifiedAt: new Date(),
-          privacyConsentAt: new Date(),
-          termsAcceptedAt: new Date(),
+          // Never fabricate consent for new Google users — explicit consent is collected in onboarding
+          privacyConsentAt: null,
+          termsAcceptedAt: null,
           isActive: true,
           lastLoginAt: new Date(),
         },
@@ -1198,6 +1417,8 @@ export class AuthService {
           userId: user.id,
           memberNumber,
           fullName: identity.fullName.slice(0, 120),
+          profileCompleted: false,
+          onboardingStep: 1,
           verificationStatus: shouldAutoVerify
             ? VerificationStatus.VERIFIED
             : VerificationStatus.PENDING,
@@ -1231,10 +1452,211 @@ export class AuthService {
 
     return {
       authenticated: true,
-      redirectTo: `${appUrl}/dashboard`,
+      redirectTo: `${appUrl}/onboarding/profile`,
       user: summary,
       ...tokens,
       rememberMe: authCfg.rememberMeEnabled,
+    };
+  }
+
+  private async findActivePendingLink(rawToken: string) {
+    if (!rawToken || rawToken.length < 16) {
+      throw new UnauthorizedException('Invalid or expired Google link challenge token.');
+    }
+    const tokenHash = this.hashToken(rawToken);
+    const link = await this.prisma.oAuthPendingLink.findUnique({
+      where: { tokenHash },
+      include: {
+        user: {
+          include: {
+            userRoles: { include: { role: { select: { code: true } } } },
+          },
+        },
+      },
+    });
+    if (!link || link.consumedAt || link.expiresAt <= new Date()) {
+      throw new UnauthorizedException('Google account link request has expired or already been used.');
+    }
+    if (link.attemptCount >= link.maxAttempts) {
+      throw new ForbiddenException('Maximum account link verification attempts exceeded.');
+    }
+    if (!link.user || !link.user.isActive || link.user.deletedAt) {
+      throw new ForbiddenException('Associated account is inactive or unavailable.');
+    }
+    if (link.user.googleId && link.user.googleId !== link.providerSubject) {
+      throw new ConflictException('This account is already linked to another Google identity.');
+    }
+    return link;
+  }
+
+  async getGoogleLinkContext(rawToken: string) {
+    const link = await this.findActivePendingLink(rawToken);
+    return {
+      emailHint: this.maskEmailHint(link.providerEmail),
+      hasPassword: Boolean(link.user.passwordHash),
+      otpSupported: true,
+      appTarget: link.appTarget === 'admin' ? 'admin' : 'member',
+      expiresAt: link.expiresAt.toISOString(),
+    };
+  }
+
+  async sendGoogleLinkOtp(rawToken: string): Promise<{ sent: boolean }> {
+    const link = await this.findActivePendingLink(rawToken);
+    await this.issueOtp(
+      link.user.id,
+      link.user.email,
+      OtpPurpose.OAUTH_LINK_CONFIRM,
+      link.user.preferredLanguage as LocaleCode,
+      { enforceCooldown: true },
+    );
+    return { sent: true };
+  }
+
+  async confirmGoogleLink(
+    body: unknown,
+    meta: { ipAddress?: string; userAgent?: string },
+  ): Promise<{
+    user: AuthUserSummary;
+    accessToken: string;
+    refreshToken: string;
+    rememberMe: boolean;
+    redirectTo: string;
+  }> {
+    const parsed = confirmGoogleLinkSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        message: 'Invalid account link verification payload.',
+        errors: parsed.error.flatten().fieldErrors,
+      });
+    }
+
+    const { token, method, password, otpCode } = parsed.data;
+    const link = await this.findActivePendingLink(token);
+    const authCfg = await this.authSettings.getConfig(true);
+    if (!authCfg.loginEnabled || !authCfg.googleLoginEnabled) {
+      throw new ForbiddenException('Google Sign-In is currently disabled.');
+    }
+
+    const isAdminUser = (link.user.userRoles || []).some(
+      (ur) =>
+        ur.role.code !== RoleCode.MEMBER &&
+        ur.role.code !== RoleCode.VOLUNTEER &&
+        ur.role.code !== RoleCode.EMPLOYER,
+    );
+    const appTarget: 'member' | 'admin' = link.appTarget === 'admin' ? 'admin' : 'member';
+    if (appTarget === 'admin' && !isAdminUser) {
+      throw new ForbiddenException('Your account is not authorized to access the Admin App.');
+    }
+
+    let matchedOtpId: string | null = null;
+    if (method === 'password') {
+      if (!link.user.passwordHash) {
+        throw new BadRequestException(
+          'This account has no password set. Please verify using Email OTP.',
+        );
+      }
+      const passwordValid = await argon2.verify(link.user.passwordHash, password || '');
+      if (!passwordValid) {
+        await this.prisma.oAuthPendingLink.update({
+          where: { id: link.id },
+          data: { attemptCount: { increment: 1 } },
+        });
+        throw new UnauthorizedException('Incorrect password.');
+      }
+    } else {
+      const otpRecord = await this.prisma.emailVerification.findFirst({
+        where: {
+          userId: link.user.id,
+          purpose: OtpPurpose.OAUTH_LINK_CONFIRM,
+          consumedAt: null,
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (!otpRecord || otpRecord.expiresAt <= new Date()) {
+        throw new UnauthorizedException('Verification code expired or not found.');
+      }
+      if (otpRecord.attempts >= otpRecord.maxAttempts) {
+        throw new ForbiddenException('Maximum OTP verification attempts exceeded.');
+      }
+      if (otpRecord.codeHash !== this.hashToken(otpCode || '')) {
+        await Promise.all([
+          this.prisma.emailVerification.update({
+            where: { id: otpRecord.id },
+            data: { attempts: { increment: 1 } },
+          }),
+          this.prisma.oAuthPendingLink.update({
+            where: { id: link.id },
+            data: { attemptCount: { increment: 1 } },
+          }),
+        ]);
+        throw new UnauthorizedException('Invalid verification code.');
+      }
+      matchedOtpId = otpRecord.id;
+    }
+
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      const consumed = await tx.oAuthPendingLink.updateMany({
+        where: {
+          id: link.id,
+          consumedAt: null,
+          expiresAt: { gt: now },
+        },
+        data: { consumedAt: now },
+      });
+      if (consumed.count !== 1) {
+        throw new UnauthorizedException('Google account link request already consumed or expired.');
+      }
+
+      const linked = await tx.user.updateMany({
+        where: {
+          id: link.user.id,
+          OR: [{ googleId: null }, { googleId: link.providerSubject }],
+        },
+        data: {
+          googleId: link.providerSubject,
+          emailVerified: true,
+          emailVerifiedAt: link.user.emailVerifiedAt ?? now,
+          lastLoginAt: now,
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+        },
+      });
+      if (linked.count !== 1) {
+        throw new ConflictException('Account Google identity changed concurrently.');
+      }
+
+      if (matchedOtpId) {
+        await tx.emailVerification.update({
+          where: { id: matchedOtpId },
+          data: { consumedAt: now },
+        });
+      }
+    });
+
+    const tokens = await this.createSessionTokens(link.user.id, meta);
+    const summary = await this.buildUserSummary(link.user.id);
+    const redirectTo = this.resolvePostAuthRedirect(
+      summary,
+      link.returnTo || (appTarget === 'admin' ? '/admin' : '/dashboard'),
+      appTarget,
+    );
+
+    await this.auditService.log({
+      actorId: link.user.id,
+      action: 'AUTH_GOOGLE_LINKED_CONFIRMED',
+      entityType: 'User',
+      entityId: link.user.id,
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+      metadata: { method, appTarget },
+    });
+
+    return {
+      user: summary,
+      ...tokens,
+      rememberMe: Boolean(authCfg.rememberMeEnabled),
+      redirectTo,
     };
   }
 }

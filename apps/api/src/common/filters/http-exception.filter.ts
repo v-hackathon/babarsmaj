@@ -99,6 +99,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
         status = HttpStatus.BAD_REQUEST;
         errorCode = 'BAD_REQUEST';
         message = 'Invalid reference or input value provided.';
+      } else if (errObj.code === 'P2021' || errObj.code === 'P2022') {
+        status = HttpStatus.SERVICE_UNAVAILABLE;
+        errorCode = 'DATABASE_SCHEMA_NOT_READY';
+        message = 'Database schema is not initialized. Please run pending migrations.';
+        this.logger.error(
+          `[${requestId}] Database schema mismatch (${errObj.code}) on ${request.method} ${request.url}. Ensure Prisma migrations are deployed.`,
+        );
       } else if (errObj.code === 'LIMIT_FILE_SIZE') {
         status = HttpStatus.PAYLOAD_TOO_LARGE;
         errorCode = 'PAYLOAD_TOO_LARGE';

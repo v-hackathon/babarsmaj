@@ -7,6 +7,7 @@ import {
 import {
   CityDepartmentCode,
   Gender,
+  LocaleCode as PrismaLocale,
   Prisma,
   VerificationStatus,
   WebsiteAdminTier,
@@ -19,6 +20,10 @@ import { NotificationService } from '../notifications/notifications.service';
 import { CityRoutingService } from '../cities/cities.service';
 import { escapeHtml } from '../common/utils/security-sanitize.util';
 import {
+  buildAuthUserSummaryFromRecord,
+  USER_AUTH_INCLUDE,
+} from '../common/utils/auth-user-summary';
+import {
   AuthUserSummary,
   LocaleCode,
   PERMISSIONS,
@@ -28,7 +33,11 @@ import {
   buildPagePermissionMatrix,
   deriveBackendPermissionsFromMatrix,
 } from '@babar/shared-types';
-import { memberProfileUpdateSchema } from '@babar/validation';
+import {
+  memberProfileUpdateSchema,
+  onboardingCompleteSchema,
+  onboardingStepUpdateSchema,
+} from '@babar/validation';
 
 const EXECUTIVE_MEMBER_ROLES = new Set<string>([
   RoleCode.SUPER_ADMIN,
@@ -228,6 +237,303 @@ export class MembersService {
     });
 
     return this.getMyProfile(userId);
+  }
+
+  private async upsertPrimaryAddress(
+    tx: Prisma.TransactionClient,
+    memberId: string,
+    data: {
+      addressLine1?: string;
+      addressLine2?: string;
+      city?: string;
+      district?: string;
+      state?: string;
+      postalCode?: string;
+      country?: string;
+    },
+  ) {
+    if (
+      data.city === undefined &&
+      data.district === undefined &&
+      data.state === undefined &&
+      data.addressLine1 === undefined &&
+      data.addressLine2 === undefined &&
+      data.postalCode === undefined &&
+      data.country === undefined
+    ) {
+      return;
+    }
+    const primaryAddr = await tx.memberAddress.findFirst({
+      where: { memberId, isPrimary: true },
+    });
+    if (primaryAddr) {
+      await tx.memberAddress.update({
+        where: { id: primaryAddr.id },
+        data: {
+          addressLine1: data.addressLine1 ?? primaryAddr.addressLine1,
+          addressLine2: data.addressLine2 ?? primaryAddr.addressLine2,
+          city: data.city ?? primaryAddr.city,
+          district: data.district ?? primaryAddr.district,
+          state: data.state ?? primaryAddr.state,
+          postalCode: data.postalCode ?? primaryAddr.postalCode,
+          country: data.country ?? primaryAddr.country,
+        },
+      });
+    } else {
+      await tx.memberAddress.create({
+        data: {
+          memberId,
+          addressLine1: data.addressLine1,
+          addressLine2: data.addressLine2,
+          city: data.city,
+          district: data.district,
+          state: data.state,
+          postalCode: data.postalCode,
+          country: data.country ?? 'India',
+          isPrimary: true,
+        },
+      });
+    }
+  }
+
+  private async applyCityRoutingForMember(
+    memberId: string,
+    fullName: string,
+    cityName: string,
+    verificationStatus: VerificationStatus,
+  ) {
+    const route = await this.cityRouting.registerRequest({
+      entityType: 'MemberProfile',
+      entityId: memberId,
+      memberId,
+      cityName,
+      departmentCode: CityDepartmentCode.MEMBERS,
+      status: verificationStatus,
+      title: `Member Onboarding: ${fullName} (${cityName})`,
+      linkUrl: '/admin/members',
+    });
+    await this.prisma.memberProfile.update({
+      where: { id: memberId },
+      data: {
+        cityId: route.cityId,
+        assignedCityId: route.assignedCityId,
+        isFallbackAssigned: route.isFallbackAssigned,
+      },
+    });
+  }
+
+  async getOnboardingState(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: USER_AUTH_INCLUDE,
+    });
+    if (!user || !user.memberProfile) {
+      throw new NotFoundException('Member profile not found');
+    }
+    const member = await this.prisma.memberProfile.findUniqueOrThrow({
+      where: { userId },
+      include: {
+        addresses: { where: { isPrimary: true }, take: 1 },
+      },
+    });
+    const summary = buildAuthUserSummaryFromRecord(user);
+    const photoUrl = member.profilePhotoKey
+      ? await this.storageService.getSignedDownloadUrl(member.profilePhotoKey, 300)
+      : null;
+
+    return {
+      fullName: member.fullName,
+      dateOfBirth: member.dateOfBirth ? member.dateOfBirth.toISOString().slice(0, 10) : null,
+      gender: member.gender,
+      mobileNumber: member.mobileNumber || user.mobileNumber || null,
+      nativeVillage: member.nativeVillage,
+      gotra: member.gotra,
+      preferredLanguage: user.preferredLanguage,
+      city: member.city || member.addresses[0]?.city || null,
+      address: member.addresses[0] ?? null,
+      profilePhotoKey: member.profilePhotoKey,
+      profilePhotoUrl: photoUrl,
+      privacyConsentAt: user.privacyConsentAt,
+      termsAcceptedAt: user.termsAcceptedAt,
+      onboarding: summary.onboarding,
+    };
+  }
+
+  async updateOnboardingStep(userId: string, body: unknown) {
+    const parsed = onboardingStepUpdateSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        message: 'Invalid onboarding profile input.',
+        errors: parsed.error.flatten().fieldErrors,
+      });
+    }
+    const data = parsed.data;
+    const member = await this.prisma.memberProfile.findUnique({ where: { userId } });
+    if (!member) throw new NotFoundException('Member profile not found');
+
+    if (data.dateOfBirth && Number.isNaN(new Date(data.dateOfBirth).getTime())) {
+      throw new BadRequestException('Invalid dateOfBirth format.');
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.memberProfile.update({
+        where: { id: member.id },
+        data: {
+          fullName: data.fullName ?? member.fullName,
+          dateOfBirth: data.dateOfBirth ? new Date(data.dateOfBirth) : undefined,
+          gender: data.gender === null ? null : (data.gender as Gender | undefined),
+          mobileNumber:
+            data.mobileNumber !== undefined ? data.mobileNumber || null : undefined,
+          nativeVillage: data.nativeVillage,
+          gotra: data.gotra,
+          city: data.city !== undefined ? data.city : undefined,
+          onboardingStep:
+            data.onboardingStep !== undefined
+              ? Math.max(member.onboardingStep, data.onboardingStep)
+              : undefined,
+        },
+      });
+
+      const userUpdates: Prisma.UserUpdateInput = {};
+      if (data.fullName) userUpdates.fullName = data.fullName;
+      if (data.mobileNumber !== undefined) userUpdates.mobileNumber = data.mobileNumber || null;
+      if (data.preferredLanguage) {
+        userUpdates.preferredLanguage = data.preferredLanguage as PrismaLocale;
+      }
+      if (Object.keys(userUpdates).length > 0) {
+        await tx.user.update({ where: { id: userId }, data: userUpdates });
+      }
+
+      await this.upsertPrimaryAddress(tx, member.id, data);
+    });
+
+    if (data.city) {
+      await this.applyCityRoutingForMember(
+        member.id,
+        data.fullName ?? member.fullName,
+        data.city,
+        member.verificationStatus,
+      );
+    }
+
+    return this.getOnboardingState(userId);
+  }
+
+  async completeOnboarding(userId: string, body: unknown): Promise<AuthUserSummary> {
+    const parsed = onboardingCompleteSchema.safeParse(body ?? {});
+    if (!parsed.success) {
+      throw new BadRequestException({
+        message: 'Validation failed',
+        errors: parsed.error.flatten().fieldErrors,
+      });
+    }
+    const data = parsed.data;
+
+    const existingUser = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        memberProfile: {
+          include: { addresses: { where: { isPrimary: true }, take: 1 } },
+        },
+      },
+    });
+    if (!existingUser || !existingUser.memberProfile) {
+      throw new NotFoundException('Member profile not found');
+    }
+
+    const member = existingUser.memberProfile;
+    const resolvedName = (data.fullName ?? member.fullName ?? '').trim();
+    const resolvedDob = data.dateOfBirth
+      ? new Date(data.dateOfBirth)
+      : member.dateOfBirth;
+    const resolvedCity = (
+      data.city ??
+      member.city ??
+      member.addresses[0]?.city ??
+      ''
+    ).trim();
+
+    if (resolvedName.length < 2) {
+      throw new BadRequestException('Full name is required to complete your profile.');
+    }
+    if (!resolvedDob || Number.isNaN(resolvedDob.getTime())) {
+      throw new BadRequestException('Valid date of birth is required to complete your profile.');
+    }
+    if (!resolvedCity) {
+      throw new BadRequestException('City is required to complete your profile.');
+    }
+
+    const hasExistingPrivacyConsent = Boolean(existingUser.privacyConsentAt);
+    const hasExistingTermsConsent = Boolean(existingUser.termsAcceptedAt);
+    const willHavePrivacyConsent =
+      hasExistingPrivacyConsent || data.privacyConsent === true;
+    const willHaveTermsConsent =
+      hasExistingTermsConsent || data.termsAccepted === true;
+
+    if (!willHavePrivacyConsent || !willHaveTermsConsent) {
+      throw new BadRequestException(
+        'Explicit acceptance of the Privacy Policy and Terms & Conditions is required.',
+      );
+    }
+
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      await tx.memberProfile.update({
+        where: { id: member.id },
+        data: {
+          fullName: resolvedName,
+          dateOfBirth: resolvedDob,
+          gender: data.gender === null ? null : (data.gender as Gender | undefined),
+          mobileNumber:
+            data.mobileNumber !== undefined ? data.mobileNumber || null : undefined,
+          nativeVillage: data.nativeVillage ?? member.nativeVillage,
+          gotra: data.gotra ?? member.gotra,
+          city: resolvedCity,
+          profileCompleted: true,
+          profileCompletedAt: member.profileCompletedAt ?? now,
+          onboardingStep: 5,
+        },
+      });
+
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          fullName: resolvedName,
+          mobileNumber:
+            data.mobileNumber !== undefined ? data.mobileNumber || null : undefined,
+          preferredLanguage: data.preferredLanguage
+            ? (data.preferredLanguage as PrismaLocale)
+            : undefined,
+          privacyConsentAt: existingUser.privacyConsentAt ?? now,
+          termsAcceptedAt: existingUser.termsAcceptedAt ?? now,
+        },
+      });
+
+      await this.upsertPrimaryAddress(tx, member.id, {
+        ...data,
+        city: resolvedCity,
+      });
+    });
+
+    await this.applyCityRoutingForMember(
+      member.id,
+      resolvedName,
+      resolvedCity,
+      member.verificationStatus,
+    );
+
+    await this.auditService.log({
+      actorId: userId,
+      action: 'MEMBER_ONBOARDING_COMPLETED',
+      entityType: 'MemberProfile',
+      entityId: member.id,
+    });
+
+    const updatedUser = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      include: USER_AUTH_INCLUDE,
+    });
+    return buildAuthUserSummaryFromRecord(updatedUser);
   }
 
   async getMyDashboardSummary(userId: string) {

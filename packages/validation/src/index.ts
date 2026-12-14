@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  AppTarget,
   BloodGroup,
   CommunityPostCategory,
   CommunityPostVisibility,
@@ -42,6 +43,7 @@ export const loginPasswordSchema = z.object({
   email: z.string().trim().toLowerCase().email('validation.emailInvalid'),
   password: z.string().min(1, 'validation.passwordRequired'),
   rememberMe: z.boolean().optional().default(true),
+  appTarget: z.enum(['member', 'admin']).optional(),
 });
 
 export const requestOtpSchema = z.object({
@@ -52,7 +54,152 @@ export const requestOtpSchema = z.object({
 export const verifyOtpSchema = z.object({
   email: z.string().trim().toLowerCase().email('validation.emailInvalid'),
   code: z.string().trim().regex(/^[0-9]{6}$/, 'validation.otpInvalid'),
+  appTarget: z.enum(['member', 'admin']).optional(),
 });
+
+export const confirmGoogleLinkSchema = z
+  .object({
+    token: z.string().trim().min(16).max(256),
+    method: z.enum(['password', 'otp']),
+    password: z.string().min(1).max(256).optional(),
+    otpCode: z.string().trim().regex(/^[0-9]{6}$/).optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.method === 'password' && !val.password) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['password'],
+        message: 'Existing account password is required.',
+      });
+    }
+    if (val.method === 'otp' && !val.otpCode) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['otpCode'],
+        message: '6-digit email verification code is required.',
+      });
+    }
+  });
+
+export const onboardingStepUpdateSchema = z
+  .object({
+    fullName: z.string().trim().min(2).max(120).optional(),
+    dateOfBirth: z.string().trim().min(4).max(32).optional(),
+    gender: z.enum(['MALE', 'FEMALE', 'OTHER', 'PREFER_NOT_TO_SAY']).optional().nullable(),
+    mobileNumber: z
+      .string()
+      .trim()
+      .regex(/^\+?[0-9]{10,15}$/)
+      .optional()
+      .or(z.literal('')),
+    nativeVillage: z.string().trim().max(120).optional(),
+    gotra: z.string().trim().max(80).optional(),
+    preferredLanguage: localeSchema.optional(),
+    addressLine1: z.string().trim().max(200).optional(),
+    addressLine2: z.string().trim().max(200).optional(),
+    city: z.string().trim().min(2).max(100).optional(),
+    district: z.string().trim().max(100).optional(),
+    state: z.string().trim().max(100).optional(),
+    postalCode: z.string().trim().max(20).optional(),
+    country: z.string().trim().max(80).optional(),
+    onboardingStep: z.coerce.number().int().min(1).max(5).optional(),
+  })
+  .strict();
+
+export const onboardingCompleteSchema = z
+  .object({
+    fullName: z.string().trim().min(2).max(120).optional(),
+    dateOfBirth: z.string().trim().min(4).max(32).optional(),
+    gender: z.enum(['MALE', 'FEMALE', 'OTHER', 'PREFER_NOT_TO_SAY']).optional().nullable(),
+    mobileNumber: z
+      .string()
+      .trim()
+      .regex(/^\+?[0-9]{10,15}$/)
+      .optional()
+      .or(z.literal('')),
+    nativeVillage: z.string().trim().max(120).optional(),
+    gotra: z.string().trim().max(80).optional(),
+    preferredLanguage: localeSchema.optional(),
+    addressLine1: z.string().trim().max(200).optional(),
+    addressLine2: z.string().trim().max(200).optional(),
+    city: z.string().trim().min(2).max(100).optional(),
+    district: z.string().trim().max(100).optional(),
+    state: z.string().trim().max(100).optional(),
+    postalCode: z.string().trim().max(20).optional(),
+    country: z.string().trim().max(80).optional(),
+    privacyConsent: z.boolean().optional(),
+    termsAccepted: z.boolean().optional(),
+  })
+  .strict();
+
+export const adminOnboardingCompleteSchema = z
+  .object({
+    fullName: z.string().trim().min(2).max(120).optional(),
+    designationEn: z.string().trim().min(2).max(120).optional(),
+    designationGu: z.string().trim().max(120).optional(),
+    designationHi: z.string().trim().max(120).optional(),
+    mobileNumber: z
+      .string()
+      .trim()
+      .regex(/^\+?[0-9]{10,15}$/)
+      .optional()
+      .or(z.literal('')),
+  })
+  .strict();
+
+const EXPECTED_PACKAGE_BY_TARGET: Record<AppTarget, string> = {
+  [AppTarget.MEMBER_ANDROID]: 'org.babarcommunity.member',
+  [AppTarget.ADMIN_ANDROID]: 'org.babarcommunity.admin',
+};
+
+export const createAppReleaseSchema = z
+  .object({
+    appTarget: z.nativeEnum(AppTarget),
+    packageId: z.string().trim().min(5).max(120),
+    versionName: z.string().trim().min(1).max(32).regex(/^[0-9]+\.[0-9]+(\.[0-9]+)?([-+][a-zA-Z0-9.-]+)?$/),
+    versionCode: z.coerce.number().int().min(1).max(2147483647),
+    minSupportedVersionCode: z.coerce.number().int().min(1).max(2147483647).default(1),
+    isMandatory: z.boolean().default(false),
+    releaseNotesEn: z.string().trim().min(2).max(4000),
+    releaseNotesGu: z.string().trim().max(4000).optional(),
+    releaseNotesHi: z.string().trim().max(4000).optional(),
+    apkUrl: z
+      .string()
+      .trim()
+      .url()
+      .refine((u) => u.startsWith('https://'), 'APK URL must use HTTPS.'),
+    sha256Checksum: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^[a-f0-9]{64}$/, 'SHA-256 checksum must be 64 hexadecimal characters.'),
+    signingCertSha256: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(
+        /^([A-F0-9]{2}:){31}[A-F0-9]{2}$|^[A-F0-9]{64}$/,
+        'Signing certificate SHA-256 fingerprint must be 32 hex bytes (colon-separated or continuous).',
+      ),
+    fileSizeBytes: z.coerce.number().int().min(1024).max(500 * 1024 * 1024).optional(),
+  })
+  .superRefine((val, ctx) => {
+    const expectedPkg = EXPECTED_PACKAGE_BY_TARGET[val.appTarget];
+    if (val.packageId !== expectedPkg) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['packageId'],
+        message: `packageId for ${val.appTarget} must be ${expectedPkg}.`,
+      });
+    }
+    if (val.minSupportedVersionCode > val.versionCode) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['minSupportedVersionCode'],
+        message: 'minSupportedVersionCode cannot exceed versionCode.',
+      });
+    }
+  });
 
 export const resetPasswordSchema = z.object({
   email: z.string().trim().toLowerCase().email('validation.emailInvalid'),

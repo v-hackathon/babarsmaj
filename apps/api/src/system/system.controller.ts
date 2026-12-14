@@ -1,14 +1,16 @@
-import { Body, Controller, Get, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import { Request } from 'express';
-import { AuthUserSummary, MaintenanceConfig, PERMISSIONS } from '@babar/shared-types';
+import { AuthUserSummary, MaintenanceConfig, PERMISSIONS, RoleCode } from '@babar/shared-types';
 import {
   CurrentUser,
   Public,
   RequirePermissions,
+  Roles,
 } from '../common/decorators/auth.decorators';
 import { PrismaService } from '../prisma/prisma.service';
+import { AppReleaseService } from './app-release.service';
 import { ErrorMonitoringService } from './error-monitoring.service';
 import { MaintenanceService } from './maintenance.service';
 
@@ -18,8 +20,47 @@ export class SystemController {
   constructor(
     private readonly maintenanceService: MaintenanceService,
     private readonly errorMonitoring: ErrorMonitoringService,
+    private readonly appReleaseService: AppReleaseService,
     private readonly prisma: PrismaService,
   ) {}
+
+  @Public()
+  @SkipThrottle()
+  @Get('system/app-releases/latest')
+  getLatestAppRelease(
+    @Query('app') app?: string,
+    @Query('packageId') packageId?: string,
+    @Query('versionCode') versionCode?: string,
+  ) {
+    return this.appReleaseService.checkLatestRelease({ app, packageId, versionCode });
+  }
+
+  @ApiBearerAuth()
+  @Roles(RoleCode.SUPER_ADMIN)
+  @Get('admin/app-releases')
+  listAppReleases(
+    @CurrentUser() actor: AuthUserSummary,
+    @Query('app') app?: string,
+  ) {
+    return this.appReleaseService.listReleases(actor, app);
+  }
+
+  @ApiBearerAuth()
+  @Roles(RoleCode.SUPER_ADMIN)
+  @Post('admin/app-releases')
+  createAppRelease(@CurrentUser() actor: AuthUserSummary, @Body() body: unknown) {
+    return this.appReleaseService.createRelease(actor, body);
+  }
+
+  @ApiBearerAuth()
+  @Roles(RoleCode.SUPER_ADMIN)
+  @Patch('admin/app-releases/:id/deactivate')
+  deactivateAppRelease(
+    @CurrentUser() actor: AuthUserSummary,
+    @Param('id') id: string,
+  ) {
+    return this.appReleaseService.deactivateRelease(actor, id);
+  }
 
   @Public()
   @SkipThrottle()

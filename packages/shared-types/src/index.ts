@@ -401,6 +401,15 @@ export interface CityAssignmentSummary {
   roleTitle: string;
 }
 
+export interface OnboardingSummary {
+  profileCompleted: boolean;
+  onboardingStep: number;
+  missingFields: string[];
+  consentRequired: boolean;
+  adminOnboardingRequired: boolean;
+  isAdminPortalUser: boolean;
+}
+
 export interface AuthUserSummary {
   id: string;
   email: string;
@@ -414,6 +423,7 @@ export interface AuthUserSummary {
   memberId?: string | null;
   memberNumber?: string | null;
   verificationStatus?: VerificationStatus | null;
+  onboarding?: OnboardingSummary;
 }
 
 export const PAGE_PERMISSION_ACTIONS = [
@@ -959,4 +969,52 @@ export interface AiAnalyticsSummary {
     ipAddress?: string | null;
     createdAt: string;
   }>;
+}
+
+export enum AppTarget {
+  MEMBER_ANDROID = 'MEMBER_ANDROID',
+  ADMIN_ANDROID = 'ADMIN_ANDROID',
+}
+
+export type AppTargetAlias = 'member' | 'admin';
+
+export interface AppReleaseSummary {
+  id: string;
+  appTarget: AppTarget;
+  packageId: string;
+  versionName: string;
+  versionCode: number;
+  minSupportedVersionCode: number;
+  isMandatory: boolean;
+  releaseNotesEn: string;
+  releaseNotesGu?: string | null;
+  releaseNotesHi?: string | null;
+  apkUrl: string;
+  sha256Checksum: string;
+  signingCertSha256: string;
+  fileSizeBytes?: number | null;
+  isActive: boolean;
+  publishedAt: string;
+}
+
+export interface AppVersionCheckResponse {
+  appTarget: AppTarget;
+  packageId: string;
+  installedVersionCode: number;
+  latestReleaseAvailable: boolean;
+  updateAvailable: boolean;
+  isMandatory: boolean;
+  latestVersionName?: string;
+  latestVersionCode?: number;
+  minSupportedVersionCode?: number;
+  releaseNotes?: {
+    en: string;
+    gu?: string | null;
+    hi?: string | null;
+  };
+  apkUrl?: string;
+  sha256Checksum?: string;
+  signingCertSha256?: string;
+  fileSizeBytes?: number | null;
+  checkedAt: string;
 }

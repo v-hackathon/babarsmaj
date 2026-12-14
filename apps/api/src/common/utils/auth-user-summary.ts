@@ -1,8 +1,28 @@
-import { AuthUserSummary, LocaleCode, RoleCode, VerificationStatus } from '@babar/shared-types';
+import {
+  AuthUserSummary,
+  LocaleCode,
+  OnboardingSummary,
+  RoleCode,
+  VerificationStatus,
+} from '@babar/shared-types';
 
 export const USER_AUTH_INCLUDE = {
   memberProfile: {
-    select: { id: true, memberNumber: true, verificationStatus: true },
+    select: {
+      id: true,
+      memberNumber: true,
+      verificationStatus: true,
+      fullName: true,
+      dateOfBirth: true,
+      city: true,
+      profileCompleted: true,
+      onboardingStep: true,
+      addresses: {
+        where: { isPrimary: true },
+        take: 1,
+        select: { city: true, addressLine1: true },
+      },
+    },
   },
   userRoles: {
     include: {
@@ -38,10 +58,18 @@ interface UserAuthRecord {
   preferredLanguage: string;
   emailVerified: boolean;
   isActive: boolean;
-  memberProfile: {
+  privacyConsentAt?: Date | null;
+  termsAcceptedAt?: Date | null;
+  memberProfile?: {
     id: string;
     memberNumber: string | null;
     verificationStatus: string;
+    fullName?: string | null;
+    dateOfBirth?: Date | null;
+    city?: string | null;
+    profileCompleted?: boolean;
+    onboardingStep?: number;
+    addresses?: Array<{ city?: string | null; addressLine1?: string | null }>;
   } | null;
   userRoles: Array<{
     role: {
@@ -49,7 +77,7 @@ interface UserAuthRecord {
       rolePermissions: Array<{ permission: { code: string } }>;
     };
   }>;
-  cityAssignments: Array<{
+  cityAssignments?: Array<{
     id: string;
     cityId: string;
     departmentCode: string;
@@ -61,11 +89,12 @@ interface UserAuthRecord {
       isFallbackCentral: boolean;
     };
   }>;
-  websiteAdminProfiles: Array<{
+  websiteAdminProfiles?: Array<{
     id: string;
     departmentCode: string;
     designationEn: string;
     permissionsJson: unknown;
+    onboardingCompleted?: boolean;
     city: {
       id: string;
       code: string;
@@ -73,6 +102,53 @@ interface UserAuthRecord {
       isFallbackCentral: boolean;
     } | null;
   }>;
+}
+
+export function computeOnboardingSummary(
+  user: UserAuthRecord,
+  roles: RoleCode[],
+): OnboardingSummary {
+  const isAdminPortalUser = roles.some(
+    (r) =>
+      r !== RoleCode.MEMBER &&
+      r !== RoleCode.VOLUNTEER &&
+      r !== RoleCode.EMPLOYER,
+  );
+  const waProfiles = user.websiteAdminProfiles ?? [];
+  const adminOnboardingRequired =
+    isAdminPortalUser && waProfiles.some((wa) => wa.onboardingCompleted === false);
+
+  const mp = user.memberProfile;
+  const missingFields: string[] = [];
+  if (mp) {
+    if (!mp.fullName || mp.fullName.trim().length < 2) {
+      missingFields.push('fullName');
+    }
+    if (!mp.dateOfBirth) {
+      missingFields.push('dateOfBirth');
+    }
+    const cityVal = mp.city?.trim() || mp.addresses?.[0]?.city?.trim() || '';
+    if (!cityVal) {
+      missingFields.push('city');
+    }
+  }
+  const consentRequired = !user.privacyConsentAt || !user.termsAcceptedAt;
+  if (consentRequired) {
+    missingFields.push('privacyConsent');
+  }
+
+  const profileCompleted = Boolean(
+    mp?.profileCompleted && !consentRequired && missingFields.length === 0,
+  );
+
+  return {
+    profileCompleted,
+    onboardingStep: mp?.onboardingStep ?? 1,
+    missingFields,
+    consentRequired,
+    adminOnboardingRequired,
+    isAdminPortalUser,
+  };
 }
 
 /**
@@ -84,7 +160,7 @@ export function buildAuthUserSummaryFromRecord(user: UserAuthRecord): AuthUserSu
   const isGlobalPlatformAdmin = roles.some((r) =>
     [RoleCode.SUPER_ADMIN, RoleCode.MAIN_ADMIN, RoleCode.STATE_ADMIN, RoleCode.CEO].includes(r),
   );
-  const activeWaWithCustomPerms = user.websiteAdminProfiles.filter((wa) =>
+  const activeWaWithCustomPerms = (user.websiteAdminProfiles ?? []).filter((wa) =>
     Array.isArray(wa.permissionsJson),
   );
 
@@ -136,7 +212,7 @@ export function buildAuthUserSummaryFromRecord(user: UserAuthRecord): AuthUserSu
       roleTitle: string;
     }
   >();
-  for (const ca of user.cityAssignments) {
+  for (const ca of user.cityAssignments ?? []) {
     cityAssignmentMap.set(`${ca.cityId}:${ca.departmentCode}`, {
       id: ca.id,
       cityId: ca.cityId,
@@ -147,7 +223,7 @@ export function buildAuthUserSummaryFromRecord(user: UserAuthRecord): AuthUserSu
       roleTitle: ca.roleTitle,
     });
   }
-  for (const wa of user.websiteAdminProfiles) {
+  for (const wa of user.websiteAdminProfiles ?? []) {
     if (wa.city && !cityAssignmentMap.has(`${wa.city.id}:${wa.departmentCode}`)) {
       cityAssignmentMap.set(`${wa.city.id}:${wa.departmentCode}`, {
         id: wa.id,
@@ -175,5 +251,6 @@ export function buildAuthUserSummaryFromRecord(user: UserAuthRecord): AuthUserSu
     memberNumber: user.memberProfile?.memberNumber ?? null,
     verificationStatus:
       (user.memberProfile?.verificationStatus as VerificationStatus | undefined) ?? null,
+    onboarding: computeOnboardingSummary(user, roles),
   };
 }

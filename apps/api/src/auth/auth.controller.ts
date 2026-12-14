@@ -94,12 +94,14 @@ export class AuthController {
   @Get('google')
   async googleStart(
     @Query('intent') intent: string | undefined,
+    @Query('appTarget') appTarget: string | undefined,
     @Query('returnTo') returnTo: string | undefined,
     @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
     const outcome = await this.authService.buildGoogleAuthRedirect({
       intent: intent === 'register' ? 'register' : 'login',
+      appTarget: appTarget === 'admin' ? 'admin' : 'member',
       returnTo,
     });
     if (!outcome.ok) {
@@ -116,6 +118,40 @@ export class AuthController {
       maxAge: 10 * 60 * 1000,
     });
     res.redirect(outcome.authUrl);
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Get('google/link-context')
+  getGoogleLinkContext(@Query('token') token: string) {
+    return this.authService.getGoogleLinkContext(token);
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
+  @Post('google/link-otp')
+  sendGoogleLinkOtp(@Body('token') token: string) {
+    return this.authService.sendGoogleLinkOtp(token);
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Post('google/confirm-link')
+  async confirmGoogleLink(
+    @Body() body: unknown,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.confirmGoogleLink(body, {
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'],
+    });
+    this.setAuthCookies(res, result.accessToken, result.refreshToken, result.rememberMe, req);
+    return {
+      user: result.user,
+      accessToken: result.accessToken,
+      redirectTo: result.redirectTo,
+    };
   }
 
   @Public()

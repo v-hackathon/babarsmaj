@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import {
@@ -239,6 +240,7 @@ const CORE_PAGE_SEEDS: Array<{
 
 @Injectable()
 export class CmsService {
+  private readonly logger = new Logger(CmsService.name);
   private readonly homepageCache = new Map<string, { expiresAt: number; payload: unknown }>();
   private siteConfigCache: { expiresAt: number; payload: unknown } | null = null;
 
@@ -473,32 +475,43 @@ export class CmsService {
         seo: CmsSeoConfig;
       };
     }
-    const [homepage, footer, navigation, seo] = await Promise.all([
-      this.getSiteJson<CmsHomepageConfig>(SITE_KEYS.HOMEPAGE, DEFAULT_HOMEPAGE_CONFIG),
-      this.getSiteJson<CmsFooterConfig>(SITE_KEYS.FOOTER, DEFAULT_FOOTER_CONFIG),
-      this.getSiteJson<CmsNavigationConfig>(SITE_KEYS.NAVIGATION, DEFAULT_NAVIGATION_CONFIG),
-      this.getSiteJson<CmsSeoConfig>(SITE_KEYS.SEO, DEFAULT_SEO_CONFIG),
-    ]);
-    const [freshHeroUrl, freshIntroUrl] = await Promise.all([
-      this.storageService.refreshSignedUrlIfNeeded(homepage.heroImageUrl, 3600),
-      this.storageService.refreshSignedUrlIfNeeded(homepage.introImageUrl, 3600),
-    ]);
-    const payload = {
-      homepage: {
-        ...homepage,
-        heroImageUrl: freshHeroUrl,
-        introImageUrl: freshIntroUrl,
-      },
-      footer,
-      navigation,
-      seo,
-    };
-    this.siteConfigCache = { expiresAt: now + 15_000, payload };
-    return payload;
+    try {
+      const [homepage, footer, navigation, seo] = await Promise.all([
+        this.getSiteJson<CmsHomepageConfig>(SITE_KEYS.HOMEPAGE, DEFAULT_HOMEPAGE_CONFIG),
+        this.getSiteJson<CmsFooterConfig>(SITE_KEYS.FOOTER, DEFAULT_FOOTER_CONFIG),
+        this.getSiteJson<CmsNavigationConfig>(SITE_KEYS.NAVIGATION, DEFAULT_NAVIGATION_CONFIG),
+        this.getSiteJson<CmsSeoConfig>(SITE_KEYS.SEO, DEFAULT_SEO_CONFIG),
+      ]);
+      const [freshHeroUrl, freshIntroUrl] = await Promise.all([
+        this.storageService.refreshSignedUrlIfNeeded(homepage.heroImageUrl, 3600),
+        this.storageService.refreshSignedUrlIfNeeded(homepage.introImageUrl, 3600),
+      ]);
+      const payload = {
+        homepage: {
+          ...homepage,
+          heroImageUrl: freshHeroUrl,
+          introImageUrl: freshIntroUrl,
+        },
+        footer,
+        navigation,
+        seo,
+      };
+      this.siteConfigCache = { expiresAt: now + 15_000, payload };
+      return payload;
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      const detail = err instanceof Error ? err.message : String(err);
+      this.logger.error(
+        `getSiteConfigPublic failed${code ? ` (${code})` : ''}: ${detail.slice(0, 240)}`,
+      );
+      throw err;
+    }
   }
 
-  async getHomepagePayload(locale: LocaleCode = LocaleCode.gu) {
+  async getHomepagePayload(rawLocale: LocaleCode = LocaleCode.gu) {
+    const locale = Object.values(LocaleCode).includes(rawLocale) ? rawLocale : LocaleCode.gu;
     const now = new Date();
+    try {
 
     const [
       announcements,
@@ -857,6 +870,14 @@ export class CmsService {
       cmsSeo: siteConfig.seo,
     };
     return payload;
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      const detail = err instanceof Error ? err.message : String(err);
+      this.logger.error(
+        `getHomepagePayload(locale=${locale}) failed${code ? ` (${code})` : ''}: ${detail.slice(0, 240)}`,
+      );
+      throw err;
+    }
   }
 
   // ===========================================================================

@@ -32,6 +32,7 @@
     "cloudinary": "^2.11.0",
     "cookie-parser": "^1.4.7",
     "dotenv": "^16.4.7",
+    "google-auth-library": "^11.4.0",
     "helmet": "^8.0.0",
     "multer": "^1.4.5-lts.1",
     "nodemailer": "^6.10.0",

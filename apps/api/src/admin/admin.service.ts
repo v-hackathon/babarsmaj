@@ -96,12 +96,12 @@ export class AdminService {
         _sum: { amount: true },
         _count: { _all: true },
       }),
-      this.prisma.expense.aggregate({
-        where: scope.isGlobal
-          ? { status: { in: [ExpenseStatus.APPROVED, ExpenseStatus.PAID] } }
-          : { status: { in: [ExpenseStatus.APPROVED, ExpenseStatus.PAID] }, id: '__none__' },
-        _sum: { amount: true },
-      }),
+      scope.isGlobal
+        ? this.prisma.expense.aggregate({
+            where: { status: { in: [ExpenseStatus.APPROVED, ExpenseStatus.PAID] } },
+            _sum: { amount: true },
+          })
+        : Promise.resolve({ _sum: { amount: null } }),
       this.prisma.auditLog.findMany({
         where: scope.isGlobal || !actor ? {} : { actorId: actor.id },
         include: { actor: { select: { fullName: true, email: true } } },

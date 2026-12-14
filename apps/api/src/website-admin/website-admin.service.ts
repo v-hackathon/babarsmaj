@@ -22,6 +22,7 @@ import {
   PERMISSIONS,
   RoleCode,
 } from '@babar/shared-types';
+import { adminOnboardingCompleteSchema } from '@babar/validation';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.module';
 import { StorageService } from '../storage/storage.module';
@@ -2293,5 +2294,56 @@ export class WebsiteAdminService {
     });
 
     return { removed: true };
+  }
+
+  async completeAdminOnboarding(actor: AuthUserSummary, body: unknown) {
+    const isAdminUser = (actor.roles || []).some(
+      (r) => r !== RoleCode.MEMBER && r !== RoleCode.VOLUNTEER && r !== RoleCode.EMPLOYER,
+    );
+    if (!isAdminUser) {
+      throw new ForbiddenException('Administrative access is required.');
+    }
+
+    const parsed = adminOnboardingCompleteSchema.safeParse(body ?? {});
+    if (!parsed.success) {
+      throw new BadRequestException({
+        message: 'Invalid admin onboarding input.',
+        errors: parsed.error.flatten().fieldErrors,
+      });
+    }
+    const data = parsed.data;
+    const now = new Date();
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.websiteAdmin.updateMany({
+        where: { userId: actor.id, isActive: true },
+        data: {
+          ...(data.fullName ? { fullName: data.fullName } : {}),
+          ...(data.designationEn ? { designationEn: data.designationEn } : {}),
+          ...(data.designationGu !== undefined ? { designationGu: data.designationGu } : {}),
+          ...(data.designationHi !== undefined ? { designationHi: data.designationHi } : {}),
+          onboardingCompleted: true,
+          onboardingCompletedAt: now,
+        },
+      });
+
+      const userUpdate: Prisma.UserUpdateInput = {};
+      if (data.fullName) userUpdate.fullName = data.fullName;
+      if (data.mobileNumber !== undefined) {
+        userUpdate.mobileNumber = data.mobileNumber || null;
+      }
+      if (Object.keys(userUpdate).length > 0) {
+        await tx.user.update({ where: { id: actor.id }, data: userUpdate });
+      }
+    });
+
+    await this.auditService.log({
+      actorId: actor.id,
+      action: 'WEBSITE_ADMIN_ONBOARDING_COMPLETED',
+      entityType: 'User',
+      entityId: actor.id,
+    });
+
+    return { completed: true };
   }
 }

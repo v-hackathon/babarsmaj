@@ -35,6 +35,24 @@ export class MembersController {
   }
 
   @ApiBearerAuth()
+  @Get('me/onboarding')
+  getMyOnboarding(@CurrentUser('id') userId: string) {
+    return this.membersService.getOnboardingState(userId);
+  }
+
+  @ApiBearerAuth()
+  @Patch('me/onboarding')
+  updateMyOnboarding(@CurrentUser('id') userId: string, @Body() body: unknown) {
+    return this.membersService.updateOnboardingStep(userId, body);
+  }
+
+  @ApiBearerAuth()
+  @Post('me/onboarding/complete')
+  completeMyOnboarding(@CurrentUser('id') userId: string, @Body() body: unknown) {
+    return this.membersService.completeOnboarding(userId, body);
+  }
+
+  @ApiBearerAuth()
   @Get('me/dashboard')
   getMyDashboard(@CurrentUser('id') userId: string) {
     return this.membersService.getMyDashboardSummary(userId);

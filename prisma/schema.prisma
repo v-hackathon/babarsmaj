@@ -43,6 +43,12 @@ enum OtpPurpose {
   EMAIL_VERIFICATION
   LOGIN
   PASSWORD_RESET
+  OAUTH_LINK_CONFIRM
+}
+
+enum AppTarget {
+  MEMBER_ANDROID
+  ADMIN_ANDROID
 }
 
 enum FamilyRelation {
@@ -345,6 +351,7 @@ model User {
 
   sessions                UserSession[]
   emailVerifications      EmailVerification[]
+  oauthPendingLinks       OAuthPendingLink[]
   passwordResets          PasswordReset[]
   userRoles               UserRole[]
   memberProfile           MemberProfile?
@@ -409,6 +416,28 @@ model EmailVerification {
   @@index([userId, purpose, consumedAt])
   @@index([email, purpose])
   @@map("email_verifications")
+}
+
+model OAuthPendingLink {
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  provider        String    @default("google")
+  providerSubject String    @map("provider_subject")
+  providerEmail   String    @map("provider_email")
+  tokenHash       String    @unique @map("token_hash")
+  appTarget       String?   @map("app_target")
+  returnTo        String?   @map("return_to")
+  attemptCount    Int       @default(0) @map("attempt_count")
+  maxAttempts     Int       @default(5) @map("max_attempts")
+  expiresAt       DateTime  @map("expires_at")
+  consumedAt      DateTime? @map("consumed_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, consumedAt])
+  @@index([expiresAt])
+  @@map("oauth_pending_links")
 }
 
 model PasswordReset {
@@ -518,6 +547,9 @@ model MemberProfile {
   assignedCityId     String?            @map("assigned_city_id") @db.Uuid
   assignedAdminId    String?            @map("assigned_admin_id") @db.Uuid
   isFallbackAssigned Boolean            @default(false) @map("is_fallback_assigned")
+  profileCompleted   Boolean            @default(false) @map("profile_completed")
+  profileCompletedAt DateTime?          @map("profile_completed_at")
+  onboardingStep     Int                @default(1) @map("onboarding_step")
   createdAt          DateTime           @default(now()) @map("created_at")
   updatedAt          DateTime           @updatedAt @map("updated_at")
   deletedAt          DateTime?          @map("deleted_at")
@@ -2063,10 +2095,12 @@ model WebsiteAdmin {
   deactivatedAt       DateTime?          @map("deactivated_at")
   isActive            Boolean            @default(true) @map("is_active")
   sortOrder           Int                @default(0) @map("sort_order")
-  appointedById       String?            @map("appointed_by_id") @db.Uuid
-  reportingToUserId   String?            @map("reporting_to_user_id") @db.Uuid
-  replacedById        String?            @map("replaced_by_id") @db.Uuid
-  createdAt           DateTime           @default(now()) @map("created_at")
+  appointedById         String?            @map("appointed_by_id") @db.Uuid
+  reportingToUserId     String?            @map("reporting_to_user_id") @db.Uuid
+  replacedById          String?            @map("replaced_by_id") @db.Uuid
+  onboardingCompleted   Boolean            @default(false) @map("onboarding_completed")
+  onboardingCompletedAt DateTime?          @map("onboarding_completed_at")
+  createdAt             DateTime           @default(now()) @map("created_at")
   updatedAt           DateTime           @updatedAt @map("updated_at")
 
   user        User                  @relation("WebsiteAdminUser", fields: [userId], references: [id], onDelete: Cascade)
@@ -2483,4 +2517,30 @@ model AiSecurityEvent {
   @@index([eventType, createdAt])
   @@index([ipAddress, createdAt])
   @@map("ai_security_events")
+}
+
+model AppRelease {
+  id                      String    @id @default(uuid()) @db.Uuid
+  appTarget               AppTarget @map("app_target")
+  packageId               String    @map("package_id")
+  versionName             String    @map("version_name")
+  versionCode             Int       @map("version_code")
+  minSupportedVersionCode Int       @default(1) @map("min_supported_version_code")
+  isMandatory             Boolean   @default(false) @map("is_mandatory")
+  releaseNotesEn          String    @map("release_notes_en") @db.Text
+  releaseNotesGu          String?   @map("release_notes_gu") @db.Text
+  releaseNotesHi          String?   @map("release_notes_hi") @db.Text
+  apkUrl                  String    @map("apk_url")
+  sha256Checksum          String    @map("sha256_checksum")
+  signingCertSha256       String    @map("signing_cert_sha256")
+  fileSizeBytes           Int?      @map("file_size_bytes")
+  isActive                Boolean   @default(true) @map("is_active")
+  publishedById           String?   @map("published_by_id") @db.Uuid
+  publishedAt             DateTime  @default(now()) @map("published_at")
+  createdAt               DateTime  @default(now()) @map("created_at")
+  updatedAt               DateTime  @updatedAt @map("updated_at")
+
+  @@unique([appTarget, versionCode])
+  @@index([appTarget, isActive, versionCode])
+  @@map("app_releases")
 }
