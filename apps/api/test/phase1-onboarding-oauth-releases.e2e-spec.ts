@@ -78,7 +78,7 @@ describe('Phase 1 Postgres Integration E2E: Onboarding, Secure OAuth Linking, OT
     await app.close();
   });
 
-  it('1. Blocks MEMBER accounts from Admin App login and /admin/onboarding/complete while allowing admins', async () => {
+  it('1. Blocks MEMBER accounts from Admin App login and /admin/onboarding/complete while enforcing admin onboarding lifecycle', async () => {
     await request(app.getHttpServer())
       .post('/api/v1/auth/login')
       .send({
@@ -94,7 +94,8 @@ describe('Phase 1 Postgres Integration E2E: Onboarding, Secure OAuth Linking, OT
       .send({ fullName: 'Escalation Attempt' })
       .expect(403);
 
-    const adminLoginRes = await request(app.getHttpServer())
+    // Seeded city admin must be allowed into the Admin App target (201)
+    const seededAdminLoginRes = await request(app.getHttpServer())
       .post('/api/v1/auth/login')
       .send({
         email: 'rajkot.admin@babarcommunity.test',
@@ -102,9 +103,76 @@ describe('Phase 1 Postgres Integration E2E: Onboarding, Secure OAuth Linking, OT
         appTarget: 'admin',
       })
       .expect(201);
+    expect(seededAdminLoginRes.body.data.user.onboarding.isAdminPortalUser).toBe(true);
 
-    expect(adminLoginRes.body.data.user.onboarding.isAdminPortalUser).toBe(true);
-    expect(adminLoginRes.body.data.user.onboarding.adminOnboardingRequired).toBe(false);
+    // Isolated newly-appointed CITY_ADMIN starts with onboardingCompleted=false
+    // regardless of whether migrations ran before or after seed.
+    const adminRole = await prisma.role.findUniqueOrThrow({ where: { code: RoleCode.CITY_ADMIN } });
+    const rajkotCity = await prisma.city.findFirstOrThrow({ where: { code: 'RAJKOT' } });
+    const freshAdminEmail = `fresh.cityadmin.${suffix}@babarcommunity.test`;
+    const freshAdminUser = await prisma.user.create({
+      data: {
+        email: freshAdminEmail,
+        fullName: 'Fresh City Admin Fixture',
+        passwordHash: await argon2.hash('AdminFixture@123', { type: argon2.argon2id }),
+        emailVerified: true,
+        isActive: true,
+        preferredLanguage: 'en',
+        userRoles: { create: { roleId: adminRole.id } },
+        websiteAdminProfiles: {
+          create: {
+            cityId: rajkotCity.id,
+            tier: 'CITY_ADMIN',
+            roleCode: RoleCode.CITY_ADMIN,
+            departmentCode: 'ALL',
+            fullName: 'Fresh City Admin Fixture',
+            designationEn: 'Rajkot City Admin Fixture',
+            designationGu: 'રાજકોટ શહેર એડમિન ફિક્સ્ચર',
+            designationHi: 'राजकोट शहर एडमिन फिक्स्चर',
+            permissionsJson: [],
+            isActive: true,
+            onboardingCompleted: false,
+          },
+        },
+      },
+    });
+    createdUserIds.push(freshAdminUser.id);
+
+    const beforeOnboardingRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({
+        email: freshAdminEmail,
+        password: 'AdminFixture@123',
+        appTarget: 'admin',
+      })
+      .expect(201);
+
+    expect(beforeOnboardingRes.body.data.user.onboarding.isAdminPortalUser).toBe(true);
+    expect(beforeOnboardingRes.body.data.user.onboarding.adminOnboardingRequired).toBe(true);
+
+    const freshAdminToken = beforeOnboardingRes.body.data.accessToken;
+    const completeRes = await request(app.getHttpServer())
+      .post('/api/v1/admin/onboarding/complete')
+      .set('Authorization', `Bearer ${freshAdminToken}`)
+      .send({
+        fullName: 'Fresh City Admin Verified',
+        designationEn: 'Rajkot Verified City Admin',
+      })
+      .expect(201);
+
+    expect(completeRes.body.data.completed).toBe(true);
+
+    const afterOnboardingRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({
+        email: freshAdminEmail,
+        password: 'AdminFixture@123',
+        appTarget: 'admin',
+      })
+      .expect(201);
+
+    expect(afterOnboardingRes.body.data.user.onboarding.isAdminPortalUser).toBe(true);
+    expect(afterOnboardingRes.body.data.user.onboarding.adminOnboardingRequired).toBe(false);
   });
 
   it('2. Enforces concurrency-safe per-user+purpose Email OTP resend cooldown and isolates OAUTH_LINK_CONFIRM OTPs', async () => {
