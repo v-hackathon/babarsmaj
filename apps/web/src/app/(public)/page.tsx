@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { normalizeLocale } from '@/lib/i18n';
+import { resolveApiBase } from '@/lib/api';
 import { HomeClient } from '@/components/home/HomeClient';
 import { HomepagePayload } from '@/components/home/HomepageTypes';
 
@@ -14,10 +15,8 @@ export const metadata: Metadata = {
 };
 
 async function fetchInitialHomepage(locale: string): Promise<HomepagePayload | undefined> {
-  const apiBase =
-    process.env.INTERNAL_API_URL ||
-    process.env.NEXT_PUBLIC_API_URL ||
-    'http://localhost:4000/api/v1';
+  const apiBase = resolveApiBase();
+  if (!apiBase || !/^https?:\/\//i.test(apiBase)) return undefined;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 2500);
@@ -41,7 +40,13 @@ export default async function HomePage() {
   const initialLocale = normalizeLocale(cookieStore.get('bc_locale')?.value);
   const initialData = await fetchInitialHomepage(initialLocale);
 
-  const siteUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+  const siteUrl =
+    process.env.NEXT_PUBLIC_APP_URL ||
+    (process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : process.env.VERCEL_URL
+        ? `https://${process.env.VERCEL_URL}`
+        : 'http://localhost:3000');
   const orgJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Organization',

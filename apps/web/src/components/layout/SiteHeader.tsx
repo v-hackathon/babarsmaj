@@ -27,7 +27,7 @@ import { BrandLogo } from '@/components/brand/BrandLogo';
 import { MobileHeader } from './MobileHeader';
 import { MobileNavDrawer } from './MobileNavDrawer';
 import { AppHeader } from './AppHeader';
-import { AppBottomNav } from './AppBottomNav';
+import { AppBottomNav, OPEN_SERVICES_SHEET_EVENT } from './AppBottomNav';
 import { ServicesBottomSheet } from './ServicesBottomSheet';
 import { ProfileBottomSheet } from './ProfileBottomSheet';
 
@@ -71,6 +71,16 @@ export function SiteHeader({
   const closeAllMenus = useCallback(() => {
     setOpenDropdown(null);
     setAccountOpen(false);
+  }, []);
+
+  useEffect(() => {
+    const onOpenServices = () => {
+      setMobileDrawerOpen(false);
+      setProfileSheetOpen(false);
+      setServicesSheetOpen(true);
+    };
+    window.addEventListener(OPEN_SERVICES_SHEET_EVENT, onOpenServices);
+    return () => window.removeEventListener(OPEN_SERVICES_SHEET_EVENT, onOpenServices);
   }, []);
 
   const closeMobileDrawer = useCallback(() => {
@@ -485,10 +495,17 @@ export function SiteHeader({
         onClose={closeMobileDrawer}
       />
 
+      <ServicesBottomSheet
+        open={servicesSheetOpen}
+        onClose={() => setServicesSheetOpen(false)}
+      />
+
       <ProfileBottomSheet
         open={profileSheetOpen}
         onClose={() => setProfileSheetOpen(false)}
       />
+
+      <AppBottomNav />
     </>
   );
 }

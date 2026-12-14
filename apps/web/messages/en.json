@@ -80,7 +80,14 @@
     "descEvents": "Cultural gatherings & community activities",
     "descCareers": "Moderated job openings & mentorship",
     "descMembers": "Verified opted-in member directory",
-    "descInfo": "History, mission, leadership & FAQs"
+    "descInfo": "History, mission, leadership & FAQs",
+    "tabDirectory": "Directory",
+    "welcomeGreeting": "Welcome",
+    "searchPlaceholder": "Search services, jobs, events...",
+    "completeProfilePrompt": "Complete your member profile to unlock all services",
+    "latestAnnouncements": "Important Updates",
+    "upcomingEventsTitle": "Upcoming Events",
+    "memberShortcutsTitle": "Quick Member Shortcuts"
   },
   "hero": {
     "badge": "One Community • One Family • Trusted Digital Seva",
@@ -412,5 +419,70 @@
     "step3Message": "Discover Members, Jobs, Matrimonial Services, Scholarships, Welfare and Community Events.",
     "step4Label": "Our Mission",
     "step4Message": "Together We Grow, Together We Connect."
+  },
+  "onboarding": {
+    "badge": "Community Profile Setup",
+    "title": "Complete Your Community Profile",
+    "subtitle": "Please finish the remaining basic details so you can access all Babar Community services.",
+    "incompleteNotice": "We saved your progress. Complete the remaining items below to open your dashboard.",
+    "stepIdentity": "Basic Details",
+    "stepAddress": "City & Address",
+    "stepContactPhoto": "Mobile & Photo",
+    "stepCommunity": "Community Info",
+    "stepConsent": "Consent & Finish",
+    "saveProgress": "Save Progress",
+    "saving": "Saving...",
+    "back": "Back",
+    "next": "Save & Continue",
+    "finish": "Complete & Open Dashboard",
+    "privacyCheck": "I have read and explicitly agree to the Babar Community Privacy Policy.",
+    "termsCheck": "I agree to the Terms & Conditions and community conduct guidelines.",
+    "noSensitiveNote": "Matrimonial, employment, and welfare details are collected only if and when you choose to open those services.",
+    "adminTitle": "Administrator Onboarding",
+    "adminSubtitle": "Confirm your display name, designation, and contact information before entering the Admin Portal.",
+    "adminFinish": "Complete Onboarding & Enter Admin Portal"
+  },
+  "oauthLink": {
+    "title": "Verify Account Ownership to Link Google",
+    "subtitle": "An account already exists for this email. Confirm ownership before linking Google Sign-In.",
+    "methodPassword": "Verify with Password",
+    "methodOtp": "Verify with Email OTP",
+    "sendOtp": "Send Verification Code",
+    "resendIn": "Resend in",
+    "confirmButton": "Verify & Link Google Account",
+    "backToLogin": "Back to Sign In",
+    "expired": "This Google link verification session has expired or was already used. Please sign in with Google again."
+  },
+  "adminAuth": {
+    "title": "Admin Portal Sign-In",
+    "subtitle": "Restricted access for authorized Super Admins, Main Admins, City Admins, and Department Officers.",
+    "noPublicReg": "Public registration is disabled for administrators. Accounts are provisioned strictly by authorized Super Admins.",
+    "memberNotice": "You are currently signed in with a Member account, which cannot access administrative portals."
+  },
+  "easyDashboard": {
+    "searchPlaceholder": "Search services (Matrimonial, Jobs, Scholarships, Donors, Donations...)",
+    "frequentlyUsed": "Frequently Used Services",
+    "allServices": "All Community Services",
+    "noServiceMatch": "No matching service found for your search.",
+    "clearSearch": "Clear Search",
+    "backHome": "Public Home",
+    "readMore": "Read Full Notice",
+    "closeNotice": "Close"
+  },
+  "appUpdates": {
+    "sectionTitle": "App Version & Updates",
+    "installedVersion": "Installed Version",
+    "latestVersion": "Latest Available",
+    "releaseNotes": "Release Notes",
+    "checkNow": "Check for Updates",
+    "checking": "Checking...",
+    "updateAvailable": "Update Available",
+    "upToDate": "You are using the latest version",
+    "mandatoryBadge": "Mandatory Security Update",
+    "updateNow": "Update Now",
+    "later": "Later",
+    "retry": "Retry Check",
+    "checkError": "Unable to reach the update server right now. Check your connection and retry.",
+    "webChannelNote": "Ordinary web & UI updates refresh automatically via PWA without reinstalling an APK."
   }
 }

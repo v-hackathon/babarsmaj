@@ -200,7 +200,7 @@ function AiAssistantGate() {
         data-testid="ai-assistant-root"
         style={{ position: 'fixed', zIndex: 9999 }}
         className={`fixed right-4 z-[9999] flex flex-col items-end ${
-          isAppMode ? 'bottom-20 md:bottom-20' : 'bottom-5 md:bottom-6 md:right-6'
+          isAppMode ? 'bottom-20 md:bottom-20' : 'bottom-20 md:bottom-6 md:right-6'
         }`}
       >
         <div className="group relative flex items-center">

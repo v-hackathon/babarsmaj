@@ -7,6 +7,7 @@ import { Download, Lock, Play, Shield, Trash2 } from 'lucide-react';
 import { apiFetch, ApiError } from '@/lib/api';
 import { useApp } from '@/components/providers';
 import { triggerWelcomeReplay } from '@/components/loading';
+import { AppVersionCard } from '@/components/pwa/AppVersionCard';
 import { Button, Card, ConfirmDialog, Input } from '@/components/ui/primitives';
 
 export default function AccountSecurityPage() {
@@ -17,7 +18,12 @@ export default function AccountSecurityPage() {
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '' });
   const [changingPw, setChangingPw] = useState(false);
 
-  const { data: sessions } = useQuery({
+  const {
+    data: sessions,
+    isLoading: sessionsLoading,
+    isError: sessionsError,
+    refetch: refetchSessions,
+  } = useQuery({
     queryKey: ['my-sessions'],
     queryFn: () => apiFetch<Array<any>>('/auth/sessions'),
   });
@@ -106,8 +112,17 @@ export default function AccountSecurityPage() {
 
       <Card className="p-5 space-y-3">
         <h2 className="text-base font-bold text-[#101D35]">Active Sessions</h2>
-        {!sessions?.length ? (
-          <p className="text-xs text-[#475569]">No active sessions found.</p>
+        {sessionsLoading ? (
+          <p className="text-sm text-[#475569]">{dict.portal.loading}</p>
+        ) : sessionsError ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-[#991B1B]">
+            <span>Unable to load active sessions.</span>
+            <Button size="sm" variant="outline" onClick={() => refetchSessions()} className="min-h-[40px]">
+              Retry
+            </Button>
+          </div>
+        ) : !sessions?.length ? (
+          <p className="text-sm text-[#475569]">No active sessions found.</p>
         ) : (
           sessions.map((s) => (
             <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#F7F6F2] p-3 text-sm">
@@ -122,6 +137,8 @@ export default function AccountSecurityPage() {
           ))
         )}
       </Card>
+
+      <AppVersionCard appTarget="member" />
 
       <Card className="p-5 space-y-3">
         <h2 className="text-base font-bold text-[#101D35]">{dict.welcomeIntro.settingsTitle}</h2>

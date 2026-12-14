@@ -5,12 +5,15 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { AlertCircle, Lock, Mail } from 'lucide-react';
-import { PublicAuthConfig } from '@babar/shared-types';
+import { AuthUserSummary, PublicAuthConfig } from '@babar/shared-types';
 import { API_BASE, apiFetch, ApiError } from '@/lib/api';
+import { extractOtpCooldownSeconds, resolvePostAuthDestination } from '@/lib/post-auth';
 import { useApp } from '@/components/providers';
+import { useAppMode } from '@/components/pwa/AppModeProvider';
 import { Card, Input, Skeleton } from '@/components/ui/primitives';
 import { ButtonLoader, FormLoader } from '@/components/loading';
 import { BrandLogo } from '@/components/brand/BrandLogo';
+import { GoogleLinkConfirmCard } from '@/components/auth/GoogleLinkConfirmCard';
 import { getOAuthErrorMessage } from '@/lib/oauth-errors';
 
 function GoogleIcon() {
@@ -38,6 +41,7 @@ function GoogleIcon() {
 
 function LoginFormInner() {
   const { dict, refreshUser, toast } = useApp();
+  const { isAppMode } = useAppMode();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -52,11 +56,29 @@ function LoginFormInner() {
   const [rememberMe, setRememberMe] = useState(true);
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
+  const [otpCooldown, setOtpCooldown] = useState(0);
   const [loading, setLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
   const oauthErrorCode = searchParams.get('oauth_error');
   const oauthErrorMessage = getOAuthErrorMessage(oauthErrorCode);
+  const oauthLinkToken = searchParams.get('oauth_link');
+
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const t = setInterval(() => {
+      setOtpCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(t);
+  }, [otpCooldown]);
+
+  if (oauthLinkToken) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-12">
+        <GoogleLinkConfirmCard token={oauthLinkToken} backHref="/login" appTarget="member" />
+      </div>
+    );
+  }
 
   const loginEnabled = authCfg ? authCfg.loginEnabled : true;
   const emailPasswordEnabled = authCfg ? authCfg.emailPasswordLoginEnabled : true;
@@ -80,17 +102,18 @@ function LoginFormInner() {
     setLoading(true);
     setFormError(null);
     try {
-      await apiFetch('/auth/login', {
+      const res = await apiFetch<{ user: AuthUserSummary }>('/auth/login', {
         method: 'POST',
         body: JSON.stringify({
           email,
           password,
           rememberMe: rememberEnabled ? rememberMe : false,
+          ...(isAppMode ? { appTarget: 'member' } : {}),
         }),
       });
       await refreshUser();
       toast('Signed in successfully.', 'success');
-      router.push('/dashboard');
+      router.push(resolvePostAuthDestination(res.user));
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : 'Login failed';
       setFormError(msg);
@@ -101,7 +124,7 @@ function LoginFormInner() {
   }
 
   async function handleSendOtp() {
-    if (loading) return;
+    if (loading || otpCooldown > 0) return;
     setLoading(true);
     setFormError(null);
     try {
@@ -110,8 +133,12 @@ function LoginFormInner() {
         body: JSON.stringify({ email, purpose: 'LOGIN' }),
       });
       setOtpSent(true);
+      setOtpCooldown(60);
       toast('If the email exists, a 6-digit OTP has been sent.', 'info');
     } catch (err) {
+      if (err instanceof ApiError && err.status === 429) {
+        setOtpCooldown(extractOtpCooldownSeconds(err));
+      }
       const msg = err instanceof ApiError ? err.message : 'Could not send OTP';
       setFormError(msg);
       toast(msg, 'error');
@@ -126,13 +153,17 @@ function LoginFormInner() {
     setLoading(true);
     setFormError(null);
     try {
-      await apiFetch('/auth/otp/verify', {
+      const res = await apiFetch<{ user: AuthUserSummary }>('/auth/otp/verify', {
         method: 'POST',
-        body: JSON.stringify({ email, code: otpCode }),
+        body: JSON.stringify({
+          email,
+          code: otpCode,
+          ...(isAppMode ? { appTarget: 'member' } : {}),
+        }),
       });
       await refreshUser();
       toast('Verified and signed in.', 'success');
-      router.push('/dashboard');
+      router.push(resolvePostAuthDestination(res.user));
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : 'OTP verification failed';
       setFormError(msg);
@@ -324,6 +355,26 @@ function LoginFormInner() {
                     >
                       {dict.auth.verifyOtp}
                     </ButtonLoader>
+                    <div className="flex items-center justify-between text-xs pt-1">
+                      <button
+                        type="button"
+                        onClick={handleSendOtp}
+                        disabled={otpCooldown > 0 || loading}
+                        className="font-semibold text-[#28745B] hover:underline disabled:text-slate-400 cursor-pointer min-h-[36px]"
+                      >
+                        {otpCooldown > 0 ? `${dict.oauthLink.resendIn} ${otpCooldown}s` : dict.auth.sendOtp}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOtpSent(false);
+                          setOtpCode('');
+                        }}
+                        className="font-semibold text-[#475569] hover:underline cursor-pointer min-h-[36px]"
+                      >
+                        {dict.onboarding.back}
+                      </button>
+                    </div>
                   </>
                 )}
               </form>
@@ -340,6 +391,13 @@ function LoginFormInner() {
             {dict.auth.noAccount}{' '}
             <Link href="/register" className="font-semibold text-[#101D35] hover:underline">
               {dict.nav.register}
+            </Link>
+          </p>
+        )}
+        {!isAppMode && (
+          <p className="mt-3 text-center text-xs text-[#475569]">
+            <Link href="/admin/login" className="font-semibold text-[#101D35] hover:underline">
+              {dict.adminAuth.title} →
             </Link>
           </p>
         )}

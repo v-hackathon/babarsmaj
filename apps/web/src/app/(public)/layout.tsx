@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { CmsFooterConfig, CmsNavigationConfig, CmsSeoConfig } from '@babar/shared-types';
 import { SiteHeader } from '@/components/layout/SiteHeader';
 import { SiteFooter } from '@/components/layout/SiteFooter';
+import { resolveApiBase } from '@/lib/api';
 
 interface PublicSiteConfig {
   navigation?: CmsNavigationConfig;
@@ -11,10 +12,8 @@ interface PublicSiteConfig {
 }
 
 async function fetchPublicSiteConfig(): Promise<PublicSiteConfig | undefined> {
-  const apiBase =
-    process.env.INTERNAL_API_URL ||
-    process.env.NEXT_PUBLIC_API_URL ||
-    'http://localhost:4000/api/v1';
+  const apiBase = resolveApiBase();
+  if (!apiBase || !/^https?:\/\//i.test(apiBase)) return undefined;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 1500);
@@ -62,7 +61,7 @@ export default async function PublicLayout({ children }: { children: React.React
   const siteConfig = await fetchPublicSiteConfig();
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col mobile-page-pad">
       <SiteHeader initialSiteConfig={siteConfig} />
       <main className="flex-1">{children}</main>
       <SiteFooter initialSiteConfig={siteConfig} />

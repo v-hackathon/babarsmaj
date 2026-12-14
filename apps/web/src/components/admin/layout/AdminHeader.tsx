@@ -273,7 +273,7 @@ export function AdminHeader({ user, onLogout }: AdminHeaderProps) {
             }}
             aria-label="Notifications"
             aria-expanded={notifOpen}
-            className="relative inline-flex items-center justify-center h-9 w-9 rounded-lg text-[#475569] hover:bg-[#F7F6F2] hover:text-[#101E38] cursor-pointer transition-colors"
+            className="relative inline-flex items-center justify-center h-11 w-11 rounded-lg text-[#475569] hover:bg-[#F7F6F2] hover:text-[#101E38] cursor-pointer transition-colors"
           >
             <Bell className="h-4 w-4" />
             {unreadCount > 0 && (

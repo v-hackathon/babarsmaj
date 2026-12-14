@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { SupportedLocale } from '@babar/config';
 import { apiFetch } from '@/lib/api';
+import { formatStatsErrorDescription } from '@/lib/homepage-error';
 import { useApp } from '@/components/providers';
 import { pickLocalizedField } from '@/lib/i18n';
 import { Badge, Button, Card } from '@/components/ui/primitives';
@@ -31,6 +32,7 @@ import { AnimatedCounter } from '@/components/home/AnimatedCounter';
 import { HeroImageCarousel } from '@/components/home/HeroImageCarousel';
 import { CommunityVisualFrame } from '@/components/media/CommunityVisualFrame';
 import { HomepagePayload } from '@/components/home/HomepageTypes';
+import { MobileHomeExperience } from '@/components/home/MobileHomeExperience';
 
 const HomeEventsAndNewsSection = dynamic(
   () =>
@@ -81,7 +83,7 @@ export function HomeClient({
 }) {
   const { locale, dict, user } = useApp();
 
-  const { data, isLoading, isError, refetch } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['homepage', locale],
     queryFn: () => apiFetch<HomepagePayload>(`/cms/homepage?locale=${locale}`),
     initialData: locale === initialLocale ? initialData : undefined,
@@ -215,6 +217,22 @@ export function HomeClient({
 
   return (
     <div className="bg-[#F7F6F1]">
+      {/* Mobile-First Member App Home (< 768px) */}
+      <div className="md:hidden">
+        <MobileHomeExperience
+          data={data}
+          isLoading={isLoading}
+          isError={isError}
+          error={error}
+          onRetry={() => refetch()}
+          locale={locale}
+          dict={dict}
+          user={user}
+        />
+      </div>
+
+      {/* Preserved Editorial Desktop Website (>= 768px) */}
+      <div className="hidden md:block">
       {/* 1. PREMIUM HERO SECTION */}
       <section className="relative bg-[#101E38] text-white border-b-4 border-[#D6AD4B] overflow-hidden">
         <div
@@ -325,7 +343,7 @@ export function HomeClient({
             ) : isError ? (
               <ErrorState
                 title="Unable to load community statistics"
-                description="Our network connection may have been interrupted."
+                description={formatStatsErrorDescription(error)}
                 onRetry={() => refetch()}
               />
             ) : (
@@ -531,6 +549,7 @@ export function HomeClient({
 
       {/* 8. OFFICIAL CONTACT & COMMUNITY SUPPORT */}
       <HomeContactSection publicSettings={data?.publicSettings} />
+      </div>
     </div>
   );
 }

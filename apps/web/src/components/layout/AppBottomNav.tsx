@@ -3,131 +3,129 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Building2, Calendar, Home, UserCircle, Users } from 'lucide-react';
+import { BookOpen, Calendar, Compass, Home, UserCircle } from 'lucide-react';
 import { useApp } from '@/components/providers';
 import { useAppMode } from '@/components/pwa/AppModeProvider';
 
+export const OPEN_SERVICES_SHEET_EVENT = 'bc:open-services-sheet';
+
 export function AppBottomNav() {
   const pathname = usePathname() || '/';
-  const { user } = useApp();
+  const { user, dict } = useApp();
   const { isAppMode } = useAppMode();
 
-  if (!isAppMode) return null;
-
-  // Never render public bottom nav inside the enterprise Admin Portal or error/maintenance screens
+  // Hide bottom nav on Admin Portal (which has its own dedicated Admin navigation),
+  // auth/onboarding flows, or error/maintenance pages
   if (
     pathname.startsWith('/admin') ||
+    pathname.startsWith('/onboarding') ||
     pathname.startsWith('/error') ||
-    pathname === '/maintenance'
+    pathname === '/maintenance' ||
+    pathname === '/login' ||
+    pathname === '/register' ||
+    pathname === '/forgot-password'
   ) {
     return null;
   }
 
-  const profileHref = user ? '/dashboard' : '/login';
+  const profileHref = user ? '/profile' : '/login';
+  const communityHref = user ? '/dashboard' : '/community-directory';
 
-  const tabs = [
+  const items = [
     {
       key: 'home',
-      label: 'Home',
+      label: dict.mobile.tabHome,
       href: '/',
       icon: Home,
       active: pathname === '/',
     },
     {
       key: 'community',
-      label: 'Community',
-      href: '/members-directory',
-      icon: Users,
+      label: dict.mobile.tabCommunity,
+      href: communityHref,
+      icon: Compass,
       active: [
-        '/members-directory',
+        '/dashboard',
+        '/community-directory',
         '/about',
         '/leadership',
         '/news',
         '/jobs',
         '/careers',
         '/welfare',
+        '/welfare-portal',
         '/blood-donors',
+        '/blood-donors-portal',
         '/scholarships',
+        '/scholarships-portal',
         '/students-education',
+        '/matrimonial',
         '/matrimonial-info',
         '/gallery',
-        '/contact',
-        '/faq',
       ].some((p) => pathname === p || pathname.startsWith(`${p}/`)),
     },
     {
       key: 'directory',
-      label: 'Directory',
-      href: '/community-directory',
-      icon: Building2,
-      active:
-        pathname === '/community-directory' ||
-        pathname.startsWith('/community-directory/'),
+      label: dict.mobile.tabDirectory,
+      href: '/members-directory',
+      icon: BookOpen,
+      active: pathname === '/members-directory' || pathname.startsWith('/members-directory/'),
     },
     {
       key: 'events',
-      label: 'Events',
+      label: dict.nav.events,
       href: '/events',
       icon: Calendar,
-      active: ['/events', '/live', '/students-convention'].some(
+      active: ['/events', '/live', '/students-convention', '/conventions'].some(
         (p) => pathname === p || pathname.startsWith(`${p}/`),
       ),
     },
     {
       key: 'profile',
-      label: 'Profile',
+      label: dict.mobile.tabProfile,
       href: profileHref,
       icon: UserCircle,
-      active: [
-        '/dashboard',
-        '/profile',
-        '/family',
-        '/notifications',
-        '/account',
-        '/matrimonial',
-        '/scholarships-portal',
-        '/welfare-portal',
-        '/blood-donors-portal',
-        '/conventions',
-        '/donations-portal',
-        '/login',
-        '/register',
-        '/forgot-password',
-      ].some((p) => pathname === p || pathname.startsWith(`${p}/`)),
+      active: ['/profile', '/family', '/notifications', '/account', '/donations-portal'].some(
+        (p) => pathname === p || pathname.startsWith(`${p}/`),
+      ),
     },
   ];
+
+  // Show universally on mobile screens (<768px) and on larger screens in installed/APK app mode
+  const visibilityClass = isAppMode ? 'block' : 'md:hidden';
 
   return (
     <nav
       aria-label="App Bottom Navigation"
       data-testid="app-bottom-nav"
-      className="fixed bottom-0 inset-x-0 z-40 bg-[#101E38] text-white border-t-2 border-[#D6AD4B] shadow-[0_-6px_24px_rgba(16,30,56,0.28)] pb-safe-bottom"
+      className={`${visibilityClass} fixed bottom-0 inset-x-0 z-40 bg-[#101D38] text-white border-t-2 border-[#D6AD4B] shadow-[0_-6px_24px_rgba(16,29,56,0.28)] pb-safe-bottom`}
     >
       <div className="mx-auto max-w-2xl flex items-stretch justify-around px-1 py-1">
-        {tabs.map((tab) => {
-          const Icon = tab.icon;
+        {items.map((item) => {
+          const Icon = item.icon;
           return (
             <Link
-              key={tab.key}
-              href={tab.href}
-              aria-current={tab.active ? 'page' : undefined}
-              className="flex flex-1 flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium transition-colors min-w-0"
+              key={item.key}
+              href={item.href}
+              data-testid={`bottom-nav-${item.key}`}
+              aria-current={item.active ? 'page' : undefined}
+              className="flex flex-1 flex-col items-center justify-center gap-0.5 py-1 min-h-[52px] text-[11px] font-medium transition-colors min-w-0"
             >
               <span
-                className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
-                  tab.active
-                    ? 'bg-[#D6AD4B] text-[#101E38]'
-                    : 'text-white/80 hover:text-white'
+                className={`flex h-7 w-11 items-center justify-center rounded-full transition-all duration-150 ${
+                  item.active
+                    ? 'bg-[#D6AD4B] text-[#101D38] shadow-xs'
+                    : 'text-white/85 hover:text-white'
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
               </span>
               <span
                 className={`truncate max-w-full ${
-                  tab.active ? 'text-[#D6AD4B] font-bold' : 'text-slate-200'
+                  item.active ? 'text-[#D6AD4B] font-bold' : 'text-slate-200'
                 }`}
               >
-                {tab.label}
+                {item.label}
               </span>
             </Link>
           );

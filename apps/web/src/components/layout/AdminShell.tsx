@@ -11,6 +11,7 @@ import { ERROR_CATALOG } from '@/lib/error-catalog';
 import { AdminSidebar } from '@/components/admin/layout/AdminSidebar';
 import { MobileNavigation } from '@/components/admin/layout/MobileNavigation';
 import { AdminHeader } from '@/components/admin/layout/AdminHeader';
+import { AdminMobileNav } from '@/components/admin/layout/AdminMobileNav';
 import { resolveAdminRouteMeta } from '@/components/admin/layout/admin-navigation';
 
 const SIDEBAR_STORAGE_KEY = 'bc_admin_sidebar_collapsed';
@@ -81,15 +82,26 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!authLoading && !user && !pathname.startsWith('/admin/error/')) {
-      router.replace('/login');
+      router.replace('/admin/login');
+      return;
     }
-  }, [authLoading, user, pathname, router]);
+    if (
+      !authLoading &&
+      user &&
+      isAdmin &&
+      user.onboarding?.adminOnboardingRequired &&
+      pathname !== '/admin/onboarding'
+    ) {
+      router.replace('/admin/onboarding');
+    }
+  }, [authLoading, user, isAdmin, pathname, router]);
 
   function handleSelectGroup(groupId: string) {
     setOpenGroupId((prev) => (prev === groupId ? '' : groupId));
   }
 
   const hasCustomPageHeading =
+    pathname === '/admin/onboarding' ||
     pathname === '/admin/jobs/create' ||
     (pathname.startsWith('/admin/members/') && pathname !== '/admin/members') ||
     (pathname.startsWith('/admin/matrimonial/') && pathname !== '/admin/matrimonial') ||
@@ -166,18 +178,18 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       >
         <AdminHeader user={user} onLogout={logout} />
 
-        <main className="flex-1 p-3 sm:p-5 lg:p-6 min-w-0 max-w-full">
+        <main className="flex-1 p-3 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:p-5 lg:p-6 md:pb-6 min-w-0 max-w-full">
           {!hasCustomPageHeading ? (
             <div className="mb-3 flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
                 aria-label="Open navigation menu"
-                className="md:hidden inline-flex items-center justify-center h-9 w-9 rounded-lg border border-[#e5dfd0] bg-white text-[#101E38] hover:bg-[#F7F6F2] cursor-pointer shrink-0"
+                className="md:hidden inline-flex items-center justify-center h-11 w-11 rounded-xl border border-[#e5dfd0] bg-white text-[#101E38] hover:bg-[#F7F6F2] cursor-pointer shrink-0"
               >
                 <Menu className="h-5 w-5" />
               </button>
-              <h1 className="text-xl sm:text-2xl font-bold text-[#101E38] tracking-tight">
+              <h1 className="text-xl sm:text-2xl font-bold text-[#101E38] tracking-tight truncate">
                 {routeMeta.title}
               </h1>
             </div>
@@ -187,7 +199,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 type="button"
                 onClick={() => setDrawerOpen(true)}
                 aria-label="Open navigation menu"
-                className="inline-flex items-center gap-2 rounded-lg border border-[#e5dfd0] bg-white px-3 py-1.5 text-xs font-semibold text-[#101E38] hover:bg-[#F7F6F2] cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#e5dfd0] bg-white px-3.5 py-2 text-xs font-semibold text-[#101E38] hover:bg-[#F7F6F2] cursor-pointer"
               >
                 <Menu className="h-4 w-4" />
                 <span>Menu</span>
@@ -196,6 +208,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           )}
           {children}
         </main>
+
+        <AdminMobileNav user={user} onOpenDrawer={() => setDrawerOpen(true)} />
 
         <footer className="mt-auto shrink-0 border-t border-slate-200 bg-white px-4 sm:px-6 py-3">
           <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">

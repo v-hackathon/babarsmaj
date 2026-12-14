@@ -10,6 +10,7 @@ import { BLOOD_GROUP_LABELS } from '@babar/shared-types';
 import { Badge, Button, Card, Input, Select, Textarea } from '@/components/ui/primitives';
 import {
   ButtonLoader,
+  ErrorState,
   ProfileSkeleton,
   UploadLoader,
 } from '@/components/loading';
@@ -17,7 +18,12 @@ import {
 export default function ProfilePage() {
   const { dict, locale, toast } = useApp();
   const qc = useQueryClient();
-  const { data: profile, isLoading } = useQuery({
+  const {
+    data: profile,
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ['my-member-profile'],
     queryFn: () => apiFetch<any>('/members/me'),
   });
@@ -176,11 +182,76 @@ export default function ProfilePage() {
     );
   }
 
+  if (isError) {
+    return (
+      <ErrorState
+        title="Unable to load your profile"
+        description="Please retry to load your member profile and documents."
+        onRetry={() => refetch()}
+      />
+    );
+  }
+
   const familyLinksCount = (profile?.headedFamilies?.length || 0) + (profile?.familyMemberships?.length || 0);
+  const completedChecks = [
+    Boolean(profile?.fullName),
+    Boolean(profile?.dateOfBirth),
+    Boolean(profile?.addresses?.[0]?.city || profile?.city),
+    Boolean(profile?.mobileNumber),
+    Boolean(profile?.occupation || profile?.education),
+  ].filter(Boolean).length;
+  const profilePct = Math.round((completedChecks / 5) * 100);
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Dedicated Mobile Member Profile Hero Card */}
+      <Card className="md:hidden p-5 bg-[#101D38] text-white border-[#D6AD4B] space-y-4">
+        <div className="flex items-center gap-3.5">
+          <div className="h-16 w-16 rounded-2xl bg-[#18294A] text-[#D6AD4B] flex items-center justify-center font-bold text-xl overflow-hidden border-2 border-[#D6AD4B] shrink-0">
+            {profile?.profilePhotoUrl ? (
+              <img src={profile.profilePhotoUrl} alt={profile.fullName} className="h-full w-full object-cover" />
+            ) : (
+              (profile?.fullName || 'BC').slice(0, 2).toUpperCase()
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <h1 className="text-lg font-extrabold text-white truncate">{profile?.fullName || dict.portal.myProfile}</h1>
+            <div className="text-xs text-slate-300 truncate">{profile?.memberNumber || 'PENDING'}</div>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <Badge tone={profile?.verificationStatus === 'VERIFIED' ? 'green' : 'gold'}>
+                {profile?.verificationStatus || 'PENDING'}
+              </Badge>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-xs font-semibold">
+            <span className="text-slate-200">{dict.portal.completion}</span>
+            <span className="text-[#D6AD4B]">{profilePct}%</span>
+          </div>
+          <div className="h-2 w-full rounded-full bg-[#18294A] overflow-hidden">
+            <div className="h-full rounded-full bg-[#D6AD4B]" style={{ width: `${profilePct}%` }} />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <a
+            href="#profile-edit-form"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#D6AD4B] px-3 py-2 text-xs font-bold text-[#101D38]"
+          >
+            {dict.portal.editProfile}
+          </a>
+          <Link
+            href="/account/security"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/25 bg-[#18294A] px-3 py-2 text-xs font-semibold text-white"
+          >
+            {dict.portal.security}
+          </Link>
+        </div>
+      </Card>
+
+      <div className="hidden md:flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-[#101D35]">{dict.portal.myProfile}</h1>
           <p className="text-xs text-[#475569]">12-section verified Babar Community member record</p>
@@ -199,7 +270,7 @@ export default function ProfilePage() {
         </div>
       </div>
 
-      <form onSubmit={handleSave} className="space-y-4">
+      <form id="profile-edit-form" onSubmit={handleSave} className="space-y-4">
         {/* 1. Basic Details & Photo */}
         <Card className="p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#efeae0] pb-4">

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   Bell,
   FileCheck,
+  IndianRupee,
   Info,
   LayoutDashboard,
   LogIn,
@@ -50,6 +51,7 @@ export function ProfileBottomSheet({
     { href: '/family', label: dict.portal.myFamily, icon: Users },
     { href: '/jobs?tab=applications', label: dict.jobs.myApplications, icon: FileCheck },
     { href: '/matrimonial/interests', label: dict.matrimonialShell.interests, icon: Users },
+    { href: '/donations-portal', label: dict.portal.donations, icon: IndianRupee },
     { href: '/notifications', label: dict.portal.notifications, icon: Bell },
     { href: '/account/security', label: dict.portal.security, icon: Settings },
   ];

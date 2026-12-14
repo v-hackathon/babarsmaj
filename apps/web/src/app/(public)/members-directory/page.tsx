@@ -103,14 +103,14 @@ function MembersDirectoryContent() {
 
       {/* City Quick Filter Pills */}
       {publicCities && publicCities.length > 0 && (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar sm:flex-wrap">
           <button
             type="button"
             onClick={() => {
               setCity('');
               setPage(1);
             }}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+            className={`min-h-[42px] shrink-0 px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
               !city
                 ? 'bg-[#111D35] text-white'
                 : 'bg-white border border-[#e5dfd0] text-[#111D35] hover:border-[#D6AA48]'
@@ -126,7 +126,7 @@ function MembersDirectoryContent() {
                 setCity(c.name);
                 setPage(1);
               }}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+              className={`min-h-[42px] shrink-0 px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                 city.toLowerCase() === c.name.toLowerCase()
                   ? 'bg-[#111D35] text-white'
                   : 'bg-white border border-[#e5dfd0] text-[#111D35] hover:border-[#D6AA48]'

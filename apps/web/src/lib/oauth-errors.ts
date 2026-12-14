@@ -9,6 +9,10 @@ export const OAUTH_ERROR_MESSAGES: Record<string, string> = {
   account_suspended: 'This account has been deactivated. Contact your city or central administrator.',
   account_conflict:
     'This email address is linked to a different Google identity. Sign in using your registered method.',
+  oauth_link_required:
+    'An account already exists with this email. Please verify your password or email OTP below to securely link Google sign-in.',
+  unauthorized_admin_access:
+    'This account does not have administrator permissions to access the Admin Portal.',
   verification_failed: 'Unable to verify your Google account identity. Please try again.',
   invalid_state:
     'Your Google authentication session expired or failed security verification. Please retry.',

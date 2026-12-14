@@ -27,6 +27,7 @@ import { hasAnyPermission } from '@/lib/rbac';
 import { AdminErrorView } from '@/components/errors/AdminErrorView';
 import { ERROR_CATALOG } from '@/lib/error-catalog';
 import { ButtonLoader } from '@/components/loading';
+import { AppVersionCard } from '@/components/pwa/AppVersionCard';
 import { Badge, Button, Card, Input, Select, Skeleton, Textarea } from '@/components/ui/primitives';
 import { PageLayout } from '@/components/admin/layout/PageLayout';
 
@@ -805,6 +806,26 @@ function SettingsWorkspaceContent() {
                   ))}
                 </div>
               )}
+            </Card>
+          )}
+
+          <AppVersionCard appTarget="admin" />
+
+          {user?.roles.includes(RoleCode.SUPER_ADMIN) && (
+            <Card className="p-5 flex flex-wrap items-center justify-between gap-3 border-[#D6A84B]/50">
+              <div>
+                <h2 className="text-base font-bold text-[#0F172A]">
+                  Android APK Release Management (Super Admin)
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Publish, verify, or deactivate Member and Admin Android APK releases independently.
+                </p>
+              </div>
+              <Link href="/admin/settings/app-releases">
+                <Button variant="gold" size="sm" className="min-h-[44px]">
+                  Manage APK Releases →
+                </Button>
+              </Link>
             </Card>
           )}
 

@@ -56,7 +56,7 @@ export function AppHeader({
               type="button"
               onClick={() => handleBackNavigation('/')}
               aria-label="Go back"
-              className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 text-[#D6AD4B] cursor-pointer shrink-0 transition-colors"
+              className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 text-[#D6AD4B] cursor-pointer shrink-0 transition-colors"
             >
               <ArrowLeft className="h-5 w-5" />
             </button>
@@ -80,7 +80,7 @@ export function AppHeader({
           <Link
             href={user ? '/notifications' : '/login'}
             aria-label={dict.portal.notifications}
-            className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-[#172744] text-white hover:text-[#D6AD4B] transition-colors"
+            className="relative flex h-11 w-11 items-center justify-center rounded-xl bg-[#172744] text-white hover:text-[#D6AD4B] transition-colors"
           >
             <Bell className="h-4 w-4" />
             {unreadCount > 0 && (
@@ -94,7 +94,7 @@ export function AppHeader({
             type="button"
             onClick={onOpenProfile}
             aria-label={dict.mobile.tabProfile}
-            className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#172744] text-[#D6AD4B] hover:bg-[#1e3358] cursor-pointer transition-colors"
+            className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#172744] text-[#D6AD4B] hover:bg-[#1e3358] cursor-pointer transition-colors"
           >
             <UserCircle className="h-5 w-5" />
           </button>
@@ -103,7 +103,7 @@ export function AppHeader({
             type="button"
             onClick={onOpenMenu}
             aria-label={dict.nav.openMenu}
-            className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#D6AD4B] text-[#101E38] hover:bg-[#c59b38] cursor-pointer transition-colors"
+            className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#D6AD4B] text-[#101E38] hover:bg-[#c59b38] cursor-pointer transition-colors"
           >
             <Menu className="h-5 w-5" />
           </button>

@@ -28,25 +28,48 @@ import { isAdminUser } from '@/lib/rbac';
 import { Badge, Button } from '@/components/ui/primitives';
 import { BrandLogo } from '@/components/brand/BrandLogo';
 import { AppHeader } from './AppHeader';
-import { AppBottomNav } from './AppBottomNav';
+import { AppBottomNav, OPEN_SERVICES_SHEET_EVENT } from './AppBottomNav';
 import { AppFooter } from './AppFooter';
 import { MobileNavDrawer } from './MobileNavDrawer';
 import { ProfileBottomSheet } from './ProfileBottomSheet';
+import { ServicesBottomSheet } from './ServicesBottomSheet';
 
 export function MemberShell({ children }: { children: React.ReactNode }) {
   const { user, authLoading, dict, locale, setLocale, logout } = useApp();
   const { isAppMode } = useAppMode();
   const pathname = usePathname();
   const router = useRouter();
-  const isAdmin = isAdminUser(user);
+  const isAdmin = isAdminUser(user) && Boolean(user?.onboarding?.isAdminPortalUser ?? isAdminUser(user));
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [servicesOpen, setServicesOpen] = useState(false);
+
+  useEffect(() => {
+    const onOpenServices = () => {
+      setDrawerOpen(false);
+      setProfileOpen(false);
+      setServicesOpen(true);
+    };
+    window.addEventListener(OPEN_SERVICES_SHEET_EVENT, onOpenServices);
+    return () => window.removeEventListener(OPEN_SERVICES_SHEET_EVENT, onOpenServices);
+  }, []);
 
   useEffect(() => {
     if (!authLoading && !user) {
       router.replace('/login');
+      return;
     }
-  }, [authLoading, user, router]);
+    if (
+      !authLoading &&
+      user &&
+      user.onboarding &&
+      !user.onboarding.isAdminPortalUser &&
+      !user.onboarding.profileCompleted &&
+      pathname !== '/onboarding/profile'
+    ) {
+      router.replace('/onboarding/profile');
+    }
+  }, [authLoading, user, pathname, router]);
 
   const primaryLinks = [
     { href: '/dashboard', label: dict.nav.memberPortal, icon: LayoutDashboard },
@@ -68,8 +91,10 @@ export function MemberShell({ children }: { children: React.ReactNode }) {
     { href: '/donations-portal', label: dict.portal.donations, icon: IndianRupee },
   ];
 
+  const allMobileLinks = [...primaryLinks, ...extraLinks];
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F6F2]">
+    <div className="min-h-screen flex flex-col bg-[#F7F6F2] pb-16 md:pb-0">
       {isAppMode ? (
         <AppHeader
           titleOverride={dict.nav.memberPortal}
@@ -90,22 +115,22 @@ export function MemberShell({ children }: { children: React.ReactNode }) {
               <Link href="/dashboard" className="shrink-0">
                 <BrandLogo variant="compact" priority />
               </Link>
-              <div className="min-w-0">
+              <div className="hidden sm:block min-w-0">
                 <div className="text-sm font-bold text-white truncate">{dict.nav.memberPortal}</div>
-                <div className="hidden sm:block text-[11px] text-slate-300 truncate">
+                <div className="text-[11px] text-slate-300 truncate">
                   {dict.brand.name} • {user?.memberNumber || 'PENDING'}
                 </div>
               </div>
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              <div className="hidden sm:flex items-center gap-1 rounded-lg bg-[#172744] p-0.5 mr-1">
+              <div className="flex items-center gap-1 rounded-lg bg-[#172744] p-0.5 mr-1">
                 {SUPPORTED_LOCALES.map((loc: SupportedLocale) => (
                   <button
                     key={loc}
                     type="button"
                     onClick={() => setLocale(loc)}
-                    className={`px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${
+                    className={`min-h-[34px] px-2.5 py-1 rounded text-xs font-semibold cursor-pointer ${
                       locale === loc ? 'bg-[#D6A84B] text-[#101D35]' : 'text-slate-300 hover:text-white'
                     }`}
                   >
@@ -145,20 +170,20 @@ export function MemberShell({ children }: { children: React.ReactNode }) {
       {/* Mobile & Tablet Horizontal Navigation Strip (<lg) */}
       <div className="lg:hidden bg-white border-b border-[#e5dfd0] px-3 py-2 overflow-x-auto">
         <div className="flex items-center gap-1.5 min-w-max">
-          {primaryLinks.map((item) => {
+          {allMobileLinks.map((item) => {
             const Icon = item.icon;
             const active = pathname === item.href;
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
                   active
                     ? 'bg-[#101D35] text-[#D6A84B]'
                     : 'bg-[#F7F6F2] text-[#17243A] hover:bg-[#efeae0]'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <Icon className="h-4 w-4 shrink-0" />
                 <span>{item.label}</span>
               </Link>
             );
@@ -243,14 +268,11 @@ export function MemberShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
 
-      {isAppMode && (
-        <>
-          <AppFooter />
-          <MobileNavDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} />
-          <ProfileBottomSheet open={profileOpen} onClose={() => setProfileOpen(false)} />
-          <AppBottomNav />
-        </>
-      )}
+      {isAppMode && <AppFooter />}
+      <MobileNavDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} />
+      <ServicesBottomSheet open={servicesOpen} onClose={() => setServicesOpen(false)} />
+      <ProfileBottomSheet open={profileOpen} onClose={() => setProfileOpen(false)} />
+      <AppBottomNav />
     </div>
   );
 }

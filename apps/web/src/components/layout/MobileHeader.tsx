@@ -34,7 +34,7 @@ export function MobileHeader({
           {user && (
             <Link
               href="/notifications"
-              className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#1a2949] text-[#F7F6F2] hover:text-[#D6AA48]"
+              className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#1a2949] text-[#F7F6F2] hover:text-[#D6AA48]"
               aria-label={dict.portal.notifications}
             >
               <Bell className="h-4 w-4" />
@@ -44,7 +44,7 @@ export function MobileHeader({
           <button
             type="button"
             onClick={onOpenProfile}
-            className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#1a2949] text-[#D6AA48] cursor-pointer"
+            className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#1a2949] text-[#D6AA48] cursor-pointer"
             aria-label={dict.mobile.tabProfile}
           >
             <UserCircle className="h-5 w-5" />
@@ -53,7 +53,7 @@ export function MobileHeader({
           <button
             type="button"
             onClick={onOpenMenu}
-            className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#D6AA48] text-[#111D35] hover:bg-[#c89a38] cursor-pointer"
+            className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#D6AA48] text-[#111D35] hover:bg-[#c89a38] cursor-pointer"
             aria-label={dict.nav.openMenu}
           >
             <Menu className="h-5 w-5" />

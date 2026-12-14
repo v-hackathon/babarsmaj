@@ -6,12 +6,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Shield } from 'lucide-react';
 import { apiFetch, ApiError } from '@/lib/api';
 import { useApp } from '@/components/providers';
+import { ErrorState } from '@/components/loading';
 import { Button, Card, Skeleton } from '@/components/ui/primitives';
 
 export default function ProfilePrivacyPage() {
   const { dict, toast } = useApp();
   const qc = useQueryClient();
-  const { data: profile, isLoading } = useQuery({
+  const { data: profile, isLoading, isError, refetch } = useQuery({
     queryKey: ['my-member-profile'],
     queryFn: () => apiFetch<any>('/members/me'),
   });
@@ -56,6 +57,15 @@ export default function ProfilePrivacyPage() {
   }
 
   if (isLoading) return <Skeleton className="h-64" />;
+
+  if (isError) {
+    return (
+      <ErrorState
+        title="Unable to load privacy settings"
+        onRetry={() => refetch()}
+      />
+    );
+  }
 
   return (
     <div className="space-y-5">

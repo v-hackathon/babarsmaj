@@ -30,6 +30,7 @@ import {
   Settings,
   ShieldCheck,
   SlidersHorizontal,
+  Smartphone,
   Users,
   Wrench,
 } from 'lucide-react';
@@ -527,6 +528,15 @@ export const SETTINGS_NAV_ITEMS: AdminNavItem[] = [
     description: 'Maintenance quick toggle, system error tracking, and key/value parameters.',
     icon: Activity,
     perms: [PERMISSIONS.SETTINGS_MANAGE, PERMISSIONS.PLATFORM_MANAGE],
+  },
+  {
+    id: 'settings-app-releases',
+    href: '/admin/settings/app-releases',
+    matchPaths: ['/admin/settings/app-releases'],
+    label: 'Android APK Releases',
+    description: 'Super Admin control for independent Member & Admin Android APK releases.',
+    icon: Smartphone,
+    roles: [RoleCode.SUPER_ADMIN],
   },
 ];
 

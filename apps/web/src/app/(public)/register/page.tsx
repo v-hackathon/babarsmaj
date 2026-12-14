@@ -7,11 +7,12 @@ import { useQuery } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { registerSchema } from '@babar/validation';
-import { LocaleCode, PublicAuthConfig } from '@babar/shared-types';
+import { AuthUserSummary, LocaleCode, PublicAuthConfig } from '@babar/shared-types';
 import { LOCALE_LABELS, SUPPORTED_LOCALES } from '@babar/config';
 import { AlertCircle, UserX } from 'lucide-react';
 import { API_BASE, apiFetch, ApiError } from '@/lib/api';
 import { getOAuthErrorMessage } from '@/lib/oauth-errors';
+import { extractOtpCooldownSeconds, resolvePostAuthDestination } from '@/lib/post-auth';
 import { useApp } from '@/components/providers';
 import { Button, Card, Input, Select, Skeleton } from '@/components/ui/primitives';
 import { ButtonLoader, FormLoader } from '@/components/loading';
@@ -42,8 +43,18 @@ function RegisterFormInner() {
   const [registeredEmail, setRegisteredEmail] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [verifying, setVerifying] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [formError, setFormError] = useState<string | null>(null);
   const [cities, setCities] = useState<Array<{ id: string; name: string }>>([]);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = setInterval(() => {
+      setResendCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(t);
+  }, [resendCooldown]);
 
   const oauthError = searchParams.get('oauth_error');
 
@@ -71,26 +82,51 @@ function RegisterFormInner() {
   async function onSubmit(values: RegisterFormValues) {
     setFormError(null);
     try {
-      const res = await apiFetch<{ verificationRequired: boolean; accessToken?: string }>(
-        '/auth/register',
-        {
-          method: 'POST',
-          body: JSON.stringify(values),
-        },
-      );
+      const res = await apiFetch<{
+        user: AuthUserSummary;
+        verificationRequired: boolean;
+        accessToken?: string;
+      }>('/auth/register', {
+        method: 'POST',
+        body: JSON.stringify(values),
+      });
       if (res.verificationRequired) {
         setRegisteredEmail(values.email);
+        setResendCooldown(60);
         setStep('otp');
         toast('Account created! Enter the 6-digit verification OTP sent to your email.', 'success');
       } else {
         await refreshUser();
-        toast('Account created! Welcome to Babar Community.', 'success');
-        router.push('/dashboard');
+        toast('Account created! Please finish setting up your community profile.', 'success');
+        router.push(resolvePostAuthDestination(res.user));
       }
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : 'Registration failed';
       setFormError(msg);
       toast(msg, 'error');
+    }
+  }
+
+  async function handleResendOtp() {
+    if (resending || resendCooldown > 0 || !registeredEmail) return;
+    setResending(true);
+    setFormError(null);
+    try {
+      await apiFetch('/auth/otp/request', {
+        method: 'POST',
+        body: JSON.stringify({ email: registeredEmail, purpose: 'EMAIL_VERIFICATION' }),
+      });
+      setResendCooldown(60);
+      toast('A new verification code has been sent to your email.', 'info');
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 429) {
+        setResendCooldown(extractOtpCooldownSeconds(err));
+      }
+      const msg = err instanceof ApiError ? err.message : 'Could not resend OTP';
+      setFormError(msg);
+      toast(msg, 'error');
+    } finally {
+      setResending(false);
     }
   }
 
@@ -100,13 +136,13 @@ function RegisterFormInner() {
     setVerifying(true);
     setFormError(null);
     try {
-      await apiFetch('/auth/otp/verify', {
+      const res = await apiFetch<{ user: AuthUserSummary }>('/auth/otp/verify', {
         method: 'POST',
         body: JSON.stringify({ email: registeredEmail, code: otpCode }),
       });
       await refreshUser();
-      toast('Email verified! Welcome to Babar Community.', 'success');
-      router.push('/dashboard');
+      toast('Email verified! Complete your profile to get started.', 'success');
+      router.push(resolvePostAuthDestination(res.user));
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : 'Invalid OTP';
       setFormError(msg);
@@ -337,6 +373,26 @@ function RegisterFormInner() {
             >
               {dict.auth.verifyOtp}
             </ButtonLoader>
+            <div className="flex items-center justify-between text-xs pt-1">
+              <button
+                type="button"
+                onClick={handleResendOtp}
+                disabled={resendCooldown > 0 || resending}
+                className="font-semibold text-[#28745B] hover:underline disabled:text-slate-400 cursor-pointer min-h-[36px]"
+              >
+                {resendCooldown > 0 ? `${dict.oauthLink.resendIn} ${resendCooldown}s` : dict.auth.sendOtp}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setStep('form');
+                  setOtpCode('');
+                }}
+                className="font-semibold text-[#475569] hover:underline cursor-pointer min-h-[36px]"
+              >
+                {dict.onboarding.back}
+              </button>
+            </div>
           </form>
         )}
 
